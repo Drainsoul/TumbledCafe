@@ -23,12 +23,13 @@ Requires Node.js 22 or newer. The commands are the same on Windows and Linux.
    - `DATABASE_URL`: your Neon connection string. To try the app without Neon, use `pglite:./.pglite`, which keeps a local database in the `.pglite` folder.
    - `AUTH_SECRET`: any random string of 32+ characters (`npx auth secret` generates one).
    - `SEED_DEMO_PASSWORD`: the password for the demo accounts.
-   - Pusher and R2 keys can stay empty for now. Live updates and image uploads switch on once they're set.
+   - Pusher and R2 keys can stay empty for now. Without Pusher, live updates are off. Without R2, product photos uploaded in development are saved in the local `.uploads/` folder.
 3. Create the tables and the demo accounts:
    ```
    npm run db:migrate
    npm run db:seed
    ```
+   The seed also adds a sample menu (4 categories, 11 products, no photos) when the store has no categories yet.
 4. Start the dev server, then open http://localhost:3000. Pages reload automatically when you save a file.
    ```
    npm run dev
@@ -45,6 +46,23 @@ Requires Node.js 22 or newer. The commands are the same on Windows and Linux.
 | Barista | barista@tumbled.test |
 | Rider | rider@tumbled.test |
 | Customer | customer@tumbled.test |
+
+### Product photos (Cloudflare R2)
+Managers upload photos from **Admin → Products**. The browser sends each file straight to R2 using a short-lived signed URL. Only JPG, PNG, WebP and AVIF are accepted, up to 5 MB.
+
+1. Create an R2 bucket. Turn on its public access (an `r2.dev` URL or a custom domain) and copy that URL into `NEXT_PUBLIC_R2_PUBLIC_URL`.
+2. Create an R2 API token with read and write access to the bucket. Copy its keys into `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, your account ID into `R2_ACCOUNT_ID`, and the bucket name into `R2_BUCKET`.
+3. Add a CORS rule to the bucket so browsers can upload:
+   ```json
+   [
+     {
+       "AllowedOrigins": ["http://localhost:3000", "https://your-app.vercel.app"],
+       "AllowedMethods": ["PUT"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
 
 ## Scripts
 | Command | What it does |
