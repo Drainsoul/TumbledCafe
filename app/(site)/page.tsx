@@ -1,5 +1,8 @@
+import { Suspense } from "react";
 import { Clock, Coffee } from "lucide-react";
+import { MenuBrowser } from "@/components/menu/menu-browser";
 import { OrderModeSwitch } from "@/components/site/order-mode-switch";
+import { getMenu } from "@/lib/catalog/menu-cache";
 import { STORE } from "@/lib/store";
 
 export default function HomePage() {
@@ -14,7 +17,7 @@ export default function HomePage() {
             <Clock className="size-4" aria-hidden="true" />
             {STORE.hoursLabel}
           </p>
-          <h1 id="hero-title" className="font-heading text-[28px] leading-[1.1] md:text-[52px]">
+          <h1 id="hero-title" className="font-heading text-[clamp(1.75rem,1rem+3vw,3.25rem)] leading-[1.1]">
             Toasty bakes, honest coffee.
           </h1>
           <p className="max-w-[52ch] text-base leading-normal md:text-[17px]">
@@ -30,20 +33,49 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section aria-labelledby="menu-title" className="mt-8 md:mt-10">
-        <h2 id="menu-title" className="font-heading text-[28px] md:text-[32px]">
+      <section aria-labelledby="menu-title" className="mt-8 flex flex-col gap-4 md:mt-10">
+        <h2 id="menu-title" className="visually-hidden">
           Menu
         </h2>
-        <div className="mt-4 flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-6 py-12 text-center shadow-card">
-          <span className="flex size-14 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-            <Coffee className="size-6" aria-hidden="true" />
-          </span>
-          <p className="text-lg font-bold">The menu is being set up</p>
-          <p className="max-w-[44ch] text-sm text-muted-foreground">
-            Coffee, tea, pastries and meals will appear here once the store&apos;s products are added.
-          </p>
-        </div>
+        <Suspense fallback={<MenuSkeleton />}>
+          <Menu />
+        </Suspense>
       </section>
+    </div>
+  );
+}
+
+async function Menu() {
+  const menu = await getMenu();
+  if (menu.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-6 py-12 text-center shadow-card">
+        <span className="flex size-14 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+          <Coffee className="size-6" aria-hidden="true" />
+        </span>
+        <p className="text-lg font-bold">The menu is being set up</p>
+        <p className="max-w-[44ch] text-sm text-muted-foreground">
+          Coffee, tea, pastries and meals will appear here once the store&apos;s products are added.
+        </p>
+      </div>
+    );
+  }
+  return <MenuBrowser menu={menu} />;
+}
+
+function MenuSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-6">
+      <div className="flex gap-2">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="h-11 w-24 animate-pulse rounded-full bg-muted" />
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="aspect-[4/5] animate-pulse rounded-lg bg-muted" />
+        ))}
+      </div>
     </div>
   );
 }

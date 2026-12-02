@@ -151,7 +151,7 @@ export function BagDrawer() {
                         <Plus aria-hidden="true" />
                       </Button>
                     </div>
-                    <span className="w-20 text-right font-extrabold">{formatPeso(line.unitPriceCents * line.quantity)}</span>
+                    <span className="ml-auto w-20 text-right font-extrabold">{formatPeso(line.unitPriceCents * line.quantity)}</span>
                   </li>
                 ))}
               </ul>

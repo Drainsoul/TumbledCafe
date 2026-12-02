@@ -140,7 +140,8 @@
 /* Bag drawer (modern-web-guidance: navigation-drawer), sliding in from the right.
    The scroller has two snap stops: the spacer (closed) and the sheet (open). */
 .drawer {
-  --drawer-width: min(420px, 100dvw);
+  /* % of the scroller, not dvw: a visible page scrollbar makes the dialog narrower than the viewport. */
+  --drawer-width: min(420px, 100%);
   --drawer-backdrop: 0;
   inset: 0;
   width: auto;
