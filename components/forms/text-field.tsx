@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type TextFieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
+  /** A readable base for the element ids; a per-instance suffix keeps them unique when Next keeps an earlier page mounted. */
   id: string;
   name: string;
   label: string;
@@ -17,20 +18,24 @@ type TextFieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   serverError?: string;
   /** Adds a show/hide toggle to a password field. */
   revealable?: boolean;
+  /** Shows an asterisk after the label of a required field (explain it once above the form). */
+  markRequired?: boolean;
 };
 
 export function TextField({
-  id,
+  id: baseId,
   name,
   label,
   hint,
   errorText,
   serverError,
   revealable,
+  markRequired,
   type = "text",
   ...inputProps
 }: TextFieldProps) {
   const [revealed, setRevealed] = useState(false);
+  const id = `${baseId}${useId()}`;
   const hintId = hint ? `${id}-hint` : undefined;
   const serverErrorId = serverError ? `${id}-server-error` : undefined;
   const describedBy = [hintId, serverErrorId].filter(Boolean).join(" ") || undefined;
@@ -52,6 +57,11 @@ export function TextField({
     <div className="field flex flex-col gap-1.5">
       <Label htmlFor={id} className="text-sm font-bold">
         {label}
+        {markRequired && inputProps.required && (
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        )}
       </Label>
       {hint && (
         <p id={hintId} className="field-rules text-sm text-muted-foreground">

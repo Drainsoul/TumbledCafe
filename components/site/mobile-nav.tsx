@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { Coffee, Receipt, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -12,15 +13,27 @@ const LINKS = [
 ];
 
 /** Phone-width navigation: the header links move to a bar at the bottom of the screen. */
+/** Renders the links at once with no active state; the active one streams in (usePathname needs <Suspense>). */
 export function MobileNav() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<MobileNavView pathname={null} />}>
+      <MobileNavLive />
+    </Suspense>
+  );
+}
+
+function MobileNavLive() {
+  return <MobileNavView pathname={usePathname()} />;
+}
+
+function MobileNavView({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Main"
       className="sticky bottom-0 z-40 flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {LINKS.map(({ href, label, icon: Icon }) => {
-        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const active = pathname != null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
         return (
           <Link
             key={href}

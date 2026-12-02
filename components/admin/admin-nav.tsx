@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -10,13 +11,24 @@ const LINKS = [
   { href: "/admin/categories", label: "Categories" },
 ];
 
-/** Tabs across the admin area. */
+/** Tabs across the admin area. Links render at once; the active tab streams in (usePathname needs <Suspense>). */
 export function AdminNav() {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<AdminNavView pathname={null} />}>
+      <AdminNavLive />
+    </Suspense>
+  );
+}
+
+function AdminNavLive() {
+  return <AdminNavView pathname={usePathname()} />;
+}
+
+function AdminNavView({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Admin" className="-mx-1 flex flex-wrap gap-1">
       {LINKS.map((link) => {
-        const active = link.exact ? pathname === link.href : pathname.startsWith(link.href);
+        const active = pathname != null && (link.exact ? pathname === link.href : pathname.startsWith(link.href));
         return (
           <Link
             key={link.href}
