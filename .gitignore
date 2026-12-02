@@ -37,6 +37,8 @@ Thumbs.db
 
 # local embedded database (DATABASE_URL=pglite:./.pglite)
 .pglite/
+# local product photos when R2 isn't configured
+.uploads/
 
 # local repo state tracker
 State.md
