@@ -35,3 +35,10 @@ export function parsePesoToCents(input: string): number | null {
   const cents = Number(whole) * CENTAVOS_PER_PESO + Number(fraction.padEnd(2, "0"));
   return Number.isSafeInteger(cents) ? cents : null;
 }
+
+/** 16000 -> "160", 16050 -> "160.50": centavos as text for an editable price field. */
+export function centsToPesoInput(cents: number): string {
+  const whole = Math.trunc(cents / CENTAVOS_PER_PESO);
+  const fraction = cents % CENTAVOS_PER_PESO;
+  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, "0")}`;
+}

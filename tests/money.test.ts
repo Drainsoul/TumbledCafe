@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIGNUP_CREDIT_CENTS, formatPeso, formatPesoShort, parsePesoToCents } from "@/lib/money";
+import { SIGNUP_CREDIT_CENTS, centsToPesoInput, formatPeso, formatPesoShort, parsePesoToCents } from "@/lib/money";
 
 describe("money", () => {
   it("starts every customer with ₱10,000.00", () => {
@@ -29,5 +29,12 @@ describe("money", () => {
     for (const bad of ["", "-5", "1.234", "abc", "1e3", "12.", ".5"]) {
       expect(parsePesoToCents(bad), bad).toBeNull();
     }
+  });
+
+  it("turns centavos back into editable peso text", () => {
+    expect(centsToPesoInput(16000)).toBe("160");
+    expect(centsToPesoInput(16050)).toBe("160.50");
+    expect(centsToPesoInput(5)).toBe("0.05");
+    expect(parsePesoToCents(centsToPesoInput(123456))).toBe(123456);
   });
 });

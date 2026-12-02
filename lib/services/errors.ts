@@ -1,4 +1,4 @@
-export type ServiceErrorCode = "EMAIL_TAKEN" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT";
+export type ServiceErrorCode = "EMAIL_TAKEN" | "NOT_FOUND" | "FORBIDDEN" | "INVALID_INPUT" | "CONFLICT";
 
 /** An expected failure with a message that is safe to show to the person. */
 export class ServiceError extends Error {
