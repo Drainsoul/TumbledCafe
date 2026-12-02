@@ -72,3 +72,90 @@ export const walletTransactions = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type WalletTransaction = typeof walletTransactions.$inferSelect;
+
+// ---------------------------------------------------------------------------------------------
+// Catalog (M2)
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    /** False once deleted: categories are soft-deleted so archived products keep a valid parent. */
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("categories_slug_unique").on(t.slug)],
+);
+
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    description: text("description").notNull().default(""),
+    priceCents: integer("price_cents").notNull(),
+    /** R2 object key, e.g. products/<uuid>.webp */
+    imageKey: text("image_key"),
+    isAvailable: boolean("is_available").notNull().default(true),
+    /** Archived products leave the menu but stay in the database for past orders. */
+    isArchived: boolean("is_archived").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("products_slug_unique").on(t.slug),
+    index("products_category_sort_idx").on(t.categoryId, t.sortOrder),
+    check("products_price_nonnegative", sql`${t.priceCents} >= 0`),
+  ],
+);
+
+export const optionGroups = pgTable(
+  "option_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** 1/1 = pick one (required), 0/1 = pick one (optional), 0/N = pick up to N. */
+    minSelect: integer("min_select").notNull().default(0),
+    maxSelect: integer("max_select").notNull().default(1),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [
+    index("option_groups_product_idx").on(t.productId),
+    check("option_groups_min_nonnegative", sql`${t.minSelect} >= 0`),
+    check("option_groups_max_positive", sql`${t.maxSelect} >= 1`),
+    check("option_groups_min_le_max", sql`${t.minSelect} <= ${t.maxSelect}`),
+  ],
+);
+
+export const options = pgTable(
+  "options",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => optionGroups.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    priceDeltaCents: integer("price_delta_cents").notNull().default(0),
+    isDefault: boolean("is_default").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (t) => [
+    index("options_group_idx").on(t.groupId),
+    check("options_price_delta_nonnegative", sql`${t.priceDeltaCents} >= 0`),
+  ],
+);
+
+export type Category = typeof categories.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type OptionGroup = typeof optionGroups.$inferSelect;
+export type ProductOption = typeof options.$inferSelect;
