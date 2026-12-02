@@ -35,5 +35,14 @@ Thumbs.db
 .idea/
 *.swp
 
+# local embedded database (DATABASE_URL=pglite:./.pglite)
+.pglite/
+
 # local repo state tracker
 State.md
+
+# misc
+*.pem
+
+# Playwright MCP output
+.playwright-mcp/

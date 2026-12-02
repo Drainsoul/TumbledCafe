@@ -1,0 +1,34 @@
+import NextAuth from "next-auth";
+import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from "next/server";
+import { authConfig } from "@/auth.config";
+import { isRole, routeAccess } from "@/lib/auth/roles";
+
+const { auth } = NextAuth(authConfig);
+
+/**
+ * Gates protected areas using only the signed session cookie, as a convenience redirect.
+ * Real authorization happens on the server: every page and action re-checks the role in the database.
+ */
+// auth(callback) is Auth.js's documented middleware form; its TypeScript overloads resolve to the
+// route-handler signature, so it is typed here as Next's middleware.
+const gate = auth((request) => {
+  const role = isRole(request.auth?.user?.role) ? request.auth.user.role : null;
+  const access = routeAccess(request.nextUrl.pathname, role);
+  if (access === "login") {
+    const login = new URL("/login", request.nextUrl);
+    login.searchParams.set("callbackUrl", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(login);
+  }
+  if (access === "forbidden") {
+    return NextResponse.redirect(new URL("/?denied=1", request.nextUrl));
+  }
+}) as unknown as NextMiddleware;
+
+/** Next.js 16 Proxy (formerly middleware). */
+export function proxy(request: NextRequest, event: NextFetchEvent) {
+  return gate(request, event);
+}
+
+export const config = {
+  matcher: ["/account/:path*", "/orders/:path*", "/wallet/:path*", "/staff/:path*", "/admin/:path*"],
+};
