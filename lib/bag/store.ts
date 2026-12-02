@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { bagReducer, bagTotals, parseStoredBag, type BagAction, type BagLine, type BagLineInput } from "./bag";
+import { bagReducer, bagTotals, parseStoredBag, readStoredBag, type BagAction, type BagLine, type BagLineInput } from "./bag";
 
 /** Bag state shared by every component, saved to localStorage and kept in sync across tabs. */
 
@@ -14,7 +14,7 @@ let state: State | null = null;
 const listeners = new Set<() => void>();
 
 function current(): State {
-  if (state === null) state = { lines: parseStoredBag(localStorage.getItem(STORAGE_KEY)), open: false };
+  if (state === null) state = { lines: readStoredBag(() => localStorage.getItem(STORAGE_KEY)), open: false };
   return state;
 }
 

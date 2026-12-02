@@ -2,6 +2,8 @@ import { z } from "zod";
 import { parsePesoToCents } from "@/lib/money";
 
 const PRICE_MESSAGE = "Enter a price like 160 or 160.50";
+/** ₱100,000. Prices are stored as 32-bit integers (max about ₱21.4M); this keeps typos far from that limit. */
+export const MAX_PRICE_CENTS = 10_000_000;
 export const IMAGE_KEY_PATTERN = /^products\/[0-9a-f-]{36}\.(jpg|png|webp|avif)$/;
 
 /** A peso amount typed by a person, converted to centavos. */
@@ -9,6 +11,10 @@ const pesoText = z.string().transform((value, ctx) => {
   const cents = parsePesoToCents(value);
   if (cents === null) {
     ctx.addIssue({ code: "custom", message: PRICE_MESSAGE });
+    return z.NEVER;
+  }
+  if (cents > MAX_PRICE_CENTS) {
+    ctx.addIssue({ code: "custom", message: "Prices must be ₱100,000 or less." });
     return z.NEVER;
   }
   return cents;

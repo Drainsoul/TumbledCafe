@@ -17,9 +17,10 @@ export function createR2Storage(env: {
   });
   return {
     async createUpload(key, contentType, size) {
-      // Content type and length are part of the signature, so R2 refuses any other file.
       const command = new PutObjectCommand({ Bucket: env.bucket, Key: key, ContentType: contentType, ContentLength: size });
-      const url = await getSignedUrl(client, command, { expiresIn: 300 });
+      // The presigner leaves Content-Type unsigned by default; signing it (with the length, which is
+      // signed already) means R2 refuses an upload of any other type or size with this URL.
+      const url = await getSignedUrl(client, command, { expiresIn: 300, signableHeaders: new Set(["content-type"]) });
       return { url, headers: { "Content-Type": contentType } };
     },
   };

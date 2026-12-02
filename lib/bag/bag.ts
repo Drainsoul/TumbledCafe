@@ -83,3 +83,12 @@ export function parseStoredBag(raw: string | null): BagLine[] {
     return [];
   }
 }
+
+/** Read the saved bag without letting blocked storage (privacy settings, sandboxed frames) break the page. */
+export function readStoredBag(read: () => string | null): BagLine[] {
+  try {
+    return parseStoredBag(read());
+  } catch {
+    return [];
+  }
+}

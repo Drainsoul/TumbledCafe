@@ -5,41 +5,16 @@ import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ProductFormValues } from "@/lib/validation/catalog";
+import {
+  blankGroup,
+  blankOption,
+  setDefaultOption,
+  setGroupMode,
+  type EditorGroup,
+  type EditorOption,
+} from "@/lib/catalog/option-editor";
 
-type Mode = "required" | "optional" | "multi";
-
-export type EditorOption = { key: string; name: string; priceDelta: string; isDefault: boolean };
-export type EditorGroup = { key: string; name: string; mode: Mode; max: number; options: EditorOption[] };
-
-const newKey = () => crypto.randomUUID();
-
-export function toEditorGroups(groups: ProductFormValues["optionGroups"]): EditorGroup[] {
-  return groups.map((g) => ({
-    key: newKey(),
-    name: g.name,
-    mode: g.minSelect === 1 && g.maxSelect === 1 ? "required" : g.maxSelect === 1 ? "optional" : "multi",
-    max: g.maxSelect,
-    options: g.options.map((o) => ({ key: newKey(), name: o.name, priceDelta: o.priceDelta, isDefault: o.isDefault })),
-  }));
-}
-
-export function fromEditorGroups(groups: EditorGroup[]): ProductFormValues["optionGroups"] {
-  return groups.map((g) => ({
-    name: g.name,
-    minSelect: g.mode === "required" ? 1 : 0,
-    maxSelect: g.mode === "multi" ? g.max : 1,
-    options: g.options.map(({ name, priceDelta, isDefault }) => ({ name, priceDelta: priceDelta.trim() || "0", isDefault })),
-  }));
-}
-
-const blankGroup = (): EditorGroup => ({
-  key: newKey(),
-  name: "",
-  mode: "required",
-  max: 2,
-  options: [{ key: newKey(), name: "", priceDelta: "0", isDefault: true }],
-});
+export { fromEditorGroups, toEditorGroups, type EditorGroup } from "@/lib/catalog/option-editor";
 
 /** Edits a product's option groups (Size, Milk, Sweetness…) as a list of fieldsets. */
 export function OptionGroupsEditor({
@@ -99,7 +74,7 @@ export function OptionGroupsEditor({
                     type="radio"
                     name={`${gid}-mode`}
                     checked={group.mode === mode}
-                    onChange={() => update(gi, { mode })}
+                    onChange={() => onChange(groups.map((g, i) => (i === gi ? setGroupMode(g, mode) : g)))}
                     className="size-5 accent-primary"
                   />
                   {text}
@@ -121,6 +96,18 @@ export function OptionGroupsEditor({
 
             <div className="flex flex-col gap-3">
               <p className="text-sm font-bold">Options</p>
+              {group.mode === "optional" && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="radio"
+                    name={`${gid}-default`}
+                    checked={group.options.every((o) => !o.isDefault)}
+                    onChange={() => onChange(groups.map((g, i) => (i === gi ? setDefaultOption(g, null, true) : g)))}
+                    className="size-5 accent-primary"
+                  />
+                  No default (customers start with nothing chosen)
+                </label>
+              )}
               {group.options.map((option, oi) => {
                 const oid = `${gid}-o${oi}`;
                 return (
@@ -153,13 +140,7 @@ export function OptionGroupsEditor({
                         type={singleChoice ? "radio" : "checkbox"}
                         name={`${gid}-default`}
                         checked={option.isDefault}
-                        onChange={(e) =>
-                          update(gi, {
-                            options: group.options.map((o, i) =>
-                              i === oi ? { ...o, isDefault: e.target.checked } : singleChoice ? { ...o, isDefault: false } : o,
-                            ),
-                          })
-                        }
+                        onChange={(e) => onChange(groups.map((g, i) => (i === gi ? setDefaultOption(g, oi, e.target.checked) : g)))}
                         className="size-5 accent-primary"
                       />
                       Default
@@ -183,7 +164,7 @@ export function OptionGroupsEditor({
                   variant="outline"
                   size="sm"
                   disabled={group.options.length >= 12}
-                  onClick={() => update(gi, { options: [...group.options, { key: newKey(), name: "", priceDelta: "0", isDefault: false }] })}
+                  onClick={() => update(gi, { options: [...group.options, blankOption()] })}
                 >
                   <Plus aria-hidden="true" />
                   Add option

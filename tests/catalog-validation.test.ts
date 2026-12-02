@@ -42,6 +42,18 @@ describe("productInputSchema", () => {
     expect(messages({ ...base, price: "" })).toContain("Enter a price like 160 or 160.50");
   });
 
+  it("rejects prices too large to store instead of crashing on save", () => {
+    expect(messages({ ...base, price: "99999999" })).toContain("Prices must be ₱100,000 or less.");
+    const g = { ...base.optionGroups[0], options: [{ name: "Gold leaf", priceDelta: "1600000000", isDefault: false }] };
+    expect(messages({ ...base, optionGroups: [g] })).toContain("Prices must be ₱100,000 or less.");
+    expect(productInputSchema.parse({ ...base, price: "100000" }).priceCents).toBe(10_000_000);
+  });
+
+  it("rejects a required group with no options", () => {
+    const g = { ...base.optionGroups[0], options: [] };
+    expect(messages({ ...base, optionGroups: [g] })).toContain("Add at least one option to each group.");
+  });
+
   it("rejects a group whose minimum is above its maximum", () => {
     const g = { ...base.optionGroups[0], minSelect: 2, maxSelect: 1 };
     expect(messages({ ...base, optionGroups: [g] }).length).toBeGreaterThan(0);

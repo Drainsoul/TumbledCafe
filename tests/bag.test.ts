@@ -77,3 +77,14 @@ describe("parseStoredBag", () => {
     expect(parseStoredBag(null)).toEqual([]);
   });
 });
+
+describe("readStoredBag", () => {
+  it("falls back to an empty bag when storage is blocked", async () => {
+    const { readStoredBag } = await import("@/lib/bag/bag");
+    const blocked = () => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    };
+    expect(readStoredBag(blocked)).toEqual([]);
+    expect(readStoredBag(() => JSON.stringify([latte])).map((l) => l.name)).toEqual(["Spanish Latte"]);
+  });
+});
