@@ -115,6 +115,15 @@
     color: var(--destructive);
     font-weight: 700;
   }
+  /* Native modal dialogs: keep scroll gestures from reaching the page behind (prevent-page-scroll-under-modal-dialog). */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: var(--overlay);
+  }
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important;
     clip-path: inset(50%) !important;
