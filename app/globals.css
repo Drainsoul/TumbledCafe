@@ -137,6 +137,79 @@
   }
 }
 
+/* Bag drawer (modern-web-guidance: navigation-drawer), sliding in from the right.
+   The scroller has two snap stops: the spacer (closed) and the sheet (open). */
+.drawer {
+  --drawer-width: min(420px, 100dvw);
+  --drawer-backdrop: 0;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.drawer::backdrop {
+  background: var(--hero);
+  opacity: calc(var(--drawer-backdrop) * 0.5);
+}
+.drawer-scroller {
+  display: grid;
+  grid-template-columns: 100% var(--drawer-width);
+  height: 100%;
+  overflow-x: scroll;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+.drawer-scroller::before {
+  content: "";
+  scroll-snap-align: start;
+  scroll-initial-target: nearest;
+}
+.drawer-sheet {
+  height: 100svh;
+  overflow-y: auto;
+  scroll-snap-align: end;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-drawer);
+  scrollbar-width: thin;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @property --drawer-backdrop {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+  }
+  .drawer {
+    timeline-scope: --drawer-fade;
+    animation: fade-drawer-backdrop linear both;
+    animation-timeline: --drawer-fade;
+  }
+  .drawer-scroller {
+    scroll-timeline: --drawer-fade x;
+  }
+  /* Scrolled to the start = closed (no dim); to the end = open. */
+  @keyframes fade-drawer-backdrop {
+    0% {
+      --drawer-backdrop: 0;
+    }
+    100% {
+      --drawer-backdrop: 1;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
