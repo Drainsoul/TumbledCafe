@@ -1,6 +1,7 @@
 import { and, count, eq, gte, isNull, lt, ne, notInArray } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
 import {
+  cafeTables,
   orderItems,
   orderStatusEvents,
   orders,
@@ -193,7 +194,7 @@ async function insertOrderRow(tx: DbTx, values: Omit<typeof orders.$inferInsert,
 
 /**
  * Turn a checkout into an order in one transaction: re-price from the database, check the slot,
- * charge the wallet and deduct stock. Lock order is settings → user → inventory items; M5's cancel
+ * charge the wallet and deduct stock. Lock order is settings → table → user → inventory items; M5's cancel
  * must take them in the same order. Expected failures come back as `problems` and write nothing.
  * A retried submit (same clientRequestId) returns the first order instead of charging again.
  */
@@ -231,8 +232,12 @@ export async function placeOrder(
         const taken = await takenSlotCounts(tx, slotAt, new Date(slotAt.getTime() + 1));
         if (!isOfferedSlot(current, now, taken, slotAt)) return fail({ field: "pickupSlotAt", message: MESSAGES.slot });
       }
-      if (!actor && table && (await openGuestOrdersAtTable(tx, table.id)) >= MAX_OPEN_GUEST_ORDERS_PER_TABLE) {
-        return fail({ message: MESSAGES.guestCap });
+      if (!actor && table) {
+        // Lock the table row so two guests ordering at once can't both slip under the cap.
+        await tx.select({ id: cafeTables.id }).from(cafeTables).where(eq(cafeTables.id, table.id)).for("update");
+        if ((await openGuestOrdersAtTable(tx, table.id)) >= MAX_OPEN_GUEST_ORDERS_PER_TABLE) {
+          return fail({ message: MESSAGES.guestCap });
+        }
       }
 
       const quote = await quoteOrder(tx, input.lines, input.fulfillment, settings);
