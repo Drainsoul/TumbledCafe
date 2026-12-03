@@ -1,0 +1,209 @@
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import type { Db } from "@/lib/db";
+import {
+  inventoryItems,
+  productIngredients,
+  products,
+  stockMovements,
+  users,
+  type InventoryItem,
+  type StockReason,
+} from "@/lib/db/schema";
+import { MAX_STOCK_QTY, stockStatus, type StockStatus } from "@/lib/inventory/stock";
+import { formatQty } from "@/lib/inventory/units";
+import type { ItemInput, ItemUpdate, MovementInput } from "@/lib/validation/inventory";
+import { ServiceError, isUniqueViolation } from "./errors";
+
+export type InventoryRow = {
+  id: string;
+  name: string;
+  unit: InventoryItem["unit"];
+  qtyOnHand: number;
+  lowStockThreshold: number;
+  status: StockStatus;
+  usedIn: number;
+};
+
+export type MovementRow = {
+  id: string;
+  delta: number;
+  reason: StockReason;
+  qtyAfter: number;
+  note: string | null;
+  createdAt: Date;
+  byName: string | null;
+};
+
+const duplicateName = (name: string) => new ServiceError("CONFLICT", `You already have an item called ${name}.`);
+
+// --- Items --------------------------------------------------------------------------------------
+
+export async function createItem(db: Db, input: ItemInput, byUserId: string | null): Promise<InventoryItem> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(inventoryItems)
+        .values({
+          name: input.name,
+          unit: input.unit,
+          lowStockThreshold: input.lowStockThreshold,
+          qtyOnHand: input.openingQty,
+        })
+        .returning();
+      if (input.openingQty > 0) {
+        await tx.insert(stockMovements).values({
+          itemId: row.id,
+          delta: input.openingQty,
+          reason: "restock",
+          qtyAfter: input.openingQty,
+          note: "Opening stock",
+          createdBy: byUserId,
+        });
+      }
+      return row;
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw duplicateName(input.name);
+    throw error;
+  }
+}
+
+export async function updateItem(db: Db, id: string, input: ItemUpdate): Promise<InventoryItem> {
+  try {
+    const [row] = await db
+      .update(inventoryItems)
+      .set({ name: input.name, lowStockThreshold: input.lowStockThreshold, updatedAt: new Date() })
+      .where(and(eq(inventoryItems.id, id), eq(inventoryItems.isArchived, false)))
+      .returning();
+    if (!row) throw new ServiceError("NOT_FOUND", "That item no longer exists.");
+    return row;
+  } catch (error) {
+    if (isUniqueViolation(error)) throw duplicateName(input.name);
+    throw error;
+  }
+}
+
+/** Soft-deletes the item. Refused while a product that isn't archived still uses it in a recipe. */
+export async function archiveItem(db: Db, id: string): Promise<void> {
+  const uses = await listRecipeUses(db, id);
+  if (uses.length > 0) {
+    throw new ServiceError("CONFLICT", `Remove it from these recipes first: ${uses.map((u) => u.name).join(", ")}.`);
+  }
+  await db
+    .update(inventoryItems)
+    .set({ isArchived: true, updatedAt: new Date() })
+    .where(eq(inventoryItems.id, id));
+}
+
+// --- Stock movements ----------------------------------------------------------------------------
+
+/** Locks the item row, applies one restock, waste or count, and logs it. */
+export async function recordMovement(
+  db: Db,
+  itemId: string,
+  input: MovementInput,
+  byUserId: string | null,
+): Promise<{ qtyAfter: number }> {
+  return db.transaction(async (tx) => {
+    const [item] = await tx
+      .select()
+      .from(inventoryItems)
+      .where(and(eq(inventoryItems.id, itemId), eq(inventoryItems.isArchived, false)))
+      .for("update");
+    if (!item) throw new ServiceError("NOT_FOUND", "That item no longer exists.");
+
+    const delta =
+      input.kind === "restock" ? input.amount : input.kind === "waste" ? -input.amount : input.amount - item.qtyOnHand;
+    const qtyAfter = item.qtyOnHand + delta;
+
+    if (input.kind === "adjust" && delta === 0) {
+      throw new ServiceError("CONFLICT", "That's already the count on hand.");
+    }
+    if (qtyAfter < 0) throw new ServiceError("CONFLICT", `Only ${formatQty(item.qtyOnHand, item.unit)} on hand.`);
+    if (qtyAfter > MAX_STOCK_QTY) {
+      throw new ServiceError("CONFLICT", `That would be more than ${formatQty(MAX_STOCK_QTY, item.unit)} on hand.`);
+    }
+
+    await tx
+      .update(inventoryItems)
+      .set({ qtyOnHand: qtyAfter, updatedAt: new Date() })
+      .where(eq(inventoryItems.id, itemId));
+    await tx.insert(stockMovements).values({
+      itemId,
+      delta,
+      reason: input.kind,
+      qtyAfter,
+      note: input.note,
+      createdBy: byUserId,
+    });
+    return { qtyAfter };
+  });
+}
+
+// --- Reads --------------------------------------------------------------------------------------
+
+export async function listItems(db: Db): Promise<InventoryRow[]> {
+  const rows = await db
+    .select()
+    .from(inventoryItems)
+    .where(eq(inventoryItems.isArchived, false))
+    .orderBy(asc(inventoryItems.name));
+  const uses = await db
+    .select({ itemId: productIngredients.itemId, n: count() })
+    .from(productIngredients)
+    .innerJoin(products, eq(products.id, productIngredients.productId))
+    .where(and(eq(products.isArchived, false), inArray(productIngredients.itemId, rows.map((r) => r.id))))
+    .groupBy(productIngredients.itemId);
+  const usedIn = new Map(uses.map((u) => [u.itemId, u.n]));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    unit: r.unit,
+    qtyOnHand: r.qtyOnHand,
+    lowStockThreshold: r.lowStockThreshold,
+    status: stockStatus(r.qtyOnHand, r.lowStockThreshold),
+    usedIn: usedIn.get(r.id) ?? 0,
+  }));
+}
+
+export async function getItem(db: Db, id: string): Promise<InventoryItem | null> {
+  const [row] = await db
+    .select()
+    .from(inventoryItems)
+    .where(and(eq(inventoryItems.id, id), eq(inventoryItems.isArchived, false)))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function listMovements(db: Db, itemId: string, limit = 50): Promise<MovementRow[]> {
+  return db
+    .select({
+      id: stockMovements.id,
+      delta: stockMovements.delta,
+      reason: stockMovements.reason,
+      qtyAfter: stockMovements.qtyAfter,
+      note: stockMovements.note,
+      createdAt: stockMovements.createdAt,
+      byName: users.fullName,
+    })
+    .from(stockMovements)
+    .leftJoin(users, eq(users.id, stockMovements.createdBy))
+    .where(eq(stockMovements.itemId, itemId))
+    .orderBy(desc(stockMovements.createdAt), desc(stockMovements.id))
+    .limit(limit);
+}
+
+/** Non-archived products whose recipe uses the item. */
+export async function listRecipeUses(db: Db, itemId: string): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: products.id, name: products.name })
+    .from(productIngredients)
+    .innerJoin(products, eq(products.id, productIngredients.productId))
+    .where(and(eq(productIngredients.itemId, itemId), eq(products.isArchived, false)))
+    .orderBy(asc(products.name));
+}
+
+export async function countItemsNeedingRestock(db: Db): Promise<number> {
+  const rows = await listItems(db);
+  return rows.filter((r) => r.status === "low" || r.status === "out").length;
+}
