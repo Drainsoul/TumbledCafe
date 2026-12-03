@@ -18,7 +18,7 @@ import { newGuestToken, newOrderCode } from "@/lib/orders/codes";
 import { isOfferedSlot, isOpenNow } from "@/lib/slots";
 import { deductStockForOrder } from "@/lib/services/inventory";
 import { ensureStoreSettings, findActiveTableByToken, getStoreSettings } from "@/lib/services/store";
-import { chargeWallet } from "@/lib/services/wallet";
+import { chargeWallet, lockWallet } from "@/lib/services/wallet";
 import type { CheckoutInput, CheckoutLine } from "@/lib/validation/checkout";
 import { ServiceError, violatedConstraintName } from "./errors";
 
@@ -72,6 +72,8 @@ export async function quoteOrder(
   const products = await getProductsForPricing(db, [...merged.values()].map((l) => l.productId));
   const quoted: QuotedLine[] = [];
   const problems: CheckoutProblem[] = [];
+  // Stock left after the lines above, so lines sharing an ingredient are checked together.
+  const left = new Map<string, number>();
 
   for (const [key, line] of merged) {
     const product = products.get(line.productId);
@@ -87,6 +89,17 @@ export async function quoteOrder(
     if (!priced.ok) {
       problems.push({ lineKey: key, productSlug: product.slug, message: priced.error });
       continue;
+    }
+    if (product.ingredients.length) {
+      const canMake = Math.min(
+        ...product.ingredients.map((i) => Math.floor((left.get(i.itemId) ?? i.qtyOnHand) / i.qtyPerUnit)),
+      );
+      if (canMake < line.quantity) {
+        const message = canMake === 0 ? `${product.name} is sold out right now.` : `Only ${canMake} ${product.name} left. Lower the quantity.`;
+        problems.push({ lineKey: key, productSlug: product.slug, message });
+        continue;
+      }
+      for (const i of product.ingredients) left.set(i.itemId, (left.get(i.itemId) ?? i.qtyOnHand) - i.qtyPerUnit * line.quantity);
     }
     const chosen = new Set(line.optionIds);
     const options = product.optionGroups.flatMap((g) =>
@@ -239,6 +252,9 @@ export async function placeOrder(
           return fail({ message: MESSAGES.guestCap });
         }
       }
+
+      // Lock the payer's wallet before inserting anything that references the account.
+      if (actor) await lockWallet(tx, actor.id);
 
       const quote = await quoteOrder(tx, input.lines, input.fulfillment, settings);
       if (quote.problems.length) return { ok: false, problems: quote.problems, quote };

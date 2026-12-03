@@ -28,6 +28,12 @@ type Props = {
 };
 
 const noSubscribe = () => () => {};
+
+/** Next delivers redirect() from a server action as a thrown error with a NEXT_REDIRECT digest. */
+function isRedirectSignal(error: unknown): boolean {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && digest.startsWith("NEXT_REDIRECT");
+}
 const QUOTE_DELAY_MS = 300;
 
 export function CheckoutForm({ account, openNow, acceptingOrders, slots }: Props) {
@@ -86,13 +92,17 @@ export function CheckoutForm({ account, openNow, acceptingOrders, slots }: Props
     let cancelled = false;
     const timer = setTimeout(async () => {
       setQuoting(true);
-      const next = await quoteCheckoutAction({
-        lines: bag.lines.map((l) => ({ productId: l.productId, optionIds: l.optionIds, quantity: l.quantity })),
-        fulfillment,
-      });
-      if (!cancelled) {
-        setQuote(next);
-        setQuoting(false);
+      try {
+        const next = await quoteCheckoutAction({
+          lines: bag.lines.map((l) => ({ productId: l.productId, optionIds: l.optionIds, quantity: l.quantity })),
+          fulfillment,
+        });
+        if (!cancelled) setQuote(next);
+      } catch {
+        if (!cancelled) setQuote(null);
+        if (!cancelled) setProblems([{ message: "We couldn't check prices just now. Check your connection, then change the bag or reload to try again." }]);
+      } finally {
+        if (!cancelled) setQuoting(false);
       }
     }, QUOTE_DELAY_MS);
     return () => {
@@ -137,11 +147,18 @@ export function CheckoutForm({ account, openNow, acceptingOrders, slots }: Props
       clientRequestId: requestId.current,
     };
     startPlacing(async () => {
-      // On success the action redirects to the order page, which empties the bag.
-      const result = await placeOrderAction(payload);
-      requestId.current = null;
-      setProblems(result.problems);
-      if (result.quote) setQuote(result.quote);
+      try {
+        // On success the action redirects to the order page, which empties the bag.
+        const result = await placeOrderAction(payload);
+        requestId.current = null;
+        setProblems(result.problems);
+        if (result.quote) setQuote(result.quote);
+      } catch (error) {
+        // The redirect after a successful order is delivered as a thrown navigation signal.
+        if (isRedirectSignal(error)) throw error;
+        // Keep the request id: if the order did go through, trying again returns it instead of charging twice.
+        setProblems([{ message: "Your order didn't go through because of a connection problem. Please try again." }]);
+      }
       setAttempt((a) => a + 1);
     });
   }

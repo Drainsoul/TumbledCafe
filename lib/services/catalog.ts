@@ -233,6 +233,8 @@ export type PricingProduct = {
   /** On the menu, switched on, in an active category and every recipe ingredient covers one unit. */
   isOrderable: boolean;
   optionGroups: MenuOptionGroup[];
+  /** Recipe lines with what's on hand now; empty when stock isn't tracked for this product. */
+  ingredients: { itemId: string; qtyPerUnit: number; qtyOnHand: number }[];
 };
 
 /** What checkout needs to price lines: current prices, options and whether each product can be ordered now. */
@@ -247,7 +249,20 @@ export async function getProductsForPricing(db: Db | DbTx, productIds: string[])
     .where(inArray(products.id, ids));
   if (!rows.length) return result;
   const found = rows.map((r) => r.product.id);
-  const [stock, groups] = await Promise.all([loadStock(db, found), loadOptionGroups(db, found)]);
+  const [stock, groups, ingredientRows] = await Promise.all([
+    loadStock(db, found),
+    loadOptionGroups(db, found),
+    db
+      .select({
+        productId: productIngredients.productId,
+        itemId: productIngredients.itemId,
+        qtyPerUnit: productIngredients.qtyPerUnit,
+        qtyOnHand: inventoryItems.qtyOnHand,
+      })
+      .from(productIngredients)
+      .innerJoin(inventoryItems, eq(inventoryItems.id, productIngredients.itemId))
+      .where(inArray(productIngredients.productId, found)),
+  ]);
   for (const { product: p, categoryActive } of rows) {
     result.set(p.id, {
       id: p.id,
@@ -257,6 +272,9 @@ export async function getProductsForPricing(db: Db | DbTx, productIds: string[])
       isArchived: p.isArchived,
       isOrderable: !p.isArchived && categoryActive && p.isAvailable && isInStock(stock.get(p.id) ?? { makeable: null, shortItems: [] }),
       optionGroups: groups.get(p.id) ?? [],
+      ingredients: ingredientRows
+        .filter((r) => r.productId === p.id)
+        .map(({ itemId, qtyPerUnit, qtyOnHand }) => ({ itemId, qtyPerUnit, qtyOnHand })),
     });
   }
   return result;

@@ -138,6 +138,59 @@ describe("quoteOrder", () => {
     expect(quote.problems).toEqual([{ lineKey: lineKey(croissant.id, []), productSlug: "croissant", message: "Croissant is sold out right now." }]);
   });
 
+  it("flags a line asking for more than the stock can make, keyed to that line", async () => {
+    const dough = await createItem(db, { name: "Dough", unit: "pc", lowStockThreshold: 0, openingQty: 2 }, null);
+    const bun = await createProduct(
+      db,
+      productInputSchema.parse({
+        categoryId,
+        name: "Pan de Sal",
+        description: "",
+        price: "20",
+        isAvailable: true,
+        imageKey: null,
+        optionGroups: [],
+        recipe: [{ itemId: dough.id, qtyPerUnit: "1" }],
+      }),
+    );
+    const quote = await quoteOrder(db, [{ productId: bun.id, optionIds: [], quantity: 3 }], "scheduled_pickup", settings);
+    expect(quote.problems).toEqual([
+      { lineKey: lineKey(bun.id, []), productSlug: "pan-de-sal", message: "Only 2 Pan de Sal left. Lower the quantity." },
+    ]);
+    expect(quote.totalCents).toBe(0);
+  });
+
+  it("shares an ingredient across lines and flags the line that runs it out", async () => {
+    const milk = await createItem(db, { name: "Milk", unit: "ml", lowStockThreshold: 0, openingQty: 500 }, null);
+    const make = (name: string, perUnit: string) =>
+      createProduct(
+        db,
+        productInputSchema.parse({
+          categoryId,
+          name,
+          description: "",
+          price: "100",
+          isAvailable: true,
+          imageKey: null,
+          optionGroups: [],
+          recipe: [{ itemId: milk.id, qtyPerUnit: perUnit }],
+        }),
+      );
+    const flat = await make("Flat White", "180");
+    const cortado = await make("Cortado", "150");
+    const quote = await quoteOrder(
+      db,
+      [
+        { productId: flat.id, optionIds: [], quantity: 2 },
+        { productId: cortado.id, optionIds: [], quantity: 1 },
+      ],
+      "scheduled_pickup",
+      settings,
+    );
+    expect(quote.problems).toEqual([{ lineKey: lineKey(cortado.id, []), productSlug: "cortado", message: "Cortado is sold out right now." }]);
+    expect(quote.lines.map((l) => l.productName)).toEqual(["Flat White"]);
+  });
+
   it("merges the same product and options sent twice", async () => {
     const quote = await quoteOrder(
       db,
