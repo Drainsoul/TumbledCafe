@@ -6,7 +6,9 @@ import { requireUserPage } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
 import { formatPeso } from "@/lib/money";
 import { STORE } from "@/lib/store";
+import { getLivePayCode } from "@/lib/services/pay-codes";
 import { listWalletTransactions } from "@/lib/services/users";
+import { PayCodeCard } from "@/components/wallet/pay-code-card";
 
 export const metadata: Metadata = { title: "Wallet" };
 
@@ -31,7 +33,9 @@ export default function WalletPage() {
 
 async function WalletDetails() {
   const user = await requireUserPage("/wallet");
-  const transactions = await listWalletTransactions(getDb(), user.id);
+  const db = getDb();
+  const [transactions, payCode] = await Promise.all([listWalletTransactions(db, user.id), getLivePayCode(db, user.id, new Date())]);
+  const initialCode = payCode ? { code: payCode.code, expiresAt: payCode.expiresAt.toISOString() } : null;
 
   return (
     <div className="flex max-w-2xl flex-col gap-5">
@@ -39,6 +43,7 @@ async function WalletDetails() {
         <p className="text-sm font-bold">Balance</p>
         <p className="font-heading text-5xl">{formatPeso(user.walletBalanceCents)}</p>
       </section>
+      <PayCodeCard userId={user.id} initial={initialCode} renderedAt={new Date().toISOString()} />
       <section aria-labelledby="history-title" className="rounded-lg border border-border bg-card p-6 shadow-card">
         <h2 id="history-title" className="font-heading text-2xl">
           History

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { Check, CircleX, Wallet, Banknote } from "lucide-react";
 import type { Fulfillment, OrderStatus } from "@/lib/db/schema";
 import { formatPeso } from "@/lib/money";
@@ -50,11 +52,11 @@ function fulfillmentLine(order: OrderView, now: Date): string {
 }
 
 /** One order: the big code for call-outs, where it is in its journey, what's in it and how it's paid. */
-export function OrderDetail({ order, guest = false, now }: { order: OrderView; guest?: boolean; now: Date }) {
+export function OrderDetail({ order, guest = false, now, live }: { order: OrderView; guest?: boolean; now: Date; live?: ReactNode }) {
   const steps = STEPS[order.fulfillment];
   const reached = steps.findIndex((s) => s.status === order.status);
   const cancelled = order.status === "cancelled";
-  const unpaidCash = order.paymentMethod === "cash" && order.paymentStatus === "unpaid";
+  const unpaidCash = !cancelled && order.paymentMethod === "cash" && order.paymentStatus === "unpaid";
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
@@ -81,10 +83,24 @@ export function OrderDetail({ order, guest = false, now }: { order: OrderView; g
           Status
         </h2>
         {cancelled ? (
-          <p className="mt-3 flex items-center gap-2 font-bold text-destructive">
-            <CircleX className="size-5" aria-hidden="true" />
-            This order was cancelled.
-          </p>
+          <div className="mt-3 flex flex-col gap-1">
+            <p className="flex items-center gap-2 font-bold text-destructive">
+              <CircleX className="size-5" aria-hidden="true" />
+              Cancelled{order.cancelReason ? ` · ${order.cancelReason}` : ""}
+            </p>
+            {order.paymentStatus === "refunded" &&
+              (order.paymentMethod === "wallet" ? (
+                <p className="text-sm">
+                  {formatPeso(order.totalCents)} refunded to your{" "}
+                  <Link href="/wallet" className="font-bold">
+                    wallet
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <p className="text-sm">{formatPeso(order.totalCents)} was handed back in cash.</p>
+              ))}
+          </div>
         ) : (
           <ol className="mt-4 flex flex-col gap-3 sm:flex-row sm:gap-2">
             {steps.map((step, i) => {
@@ -109,7 +125,8 @@ export function OrderDetail({ order, guest = false, now }: { order: OrderView; g
             })}
           </ol>
         )}
-        <p className="mt-4 text-sm text-muted-foreground">This page updates when you reload it.</p>
+        {!cancelled && <p className="mt-4 text-sm text-muted-foreground">This page updates by itself.</p>}
+        {live && <div className="mt-4 flex flex-wrap gap-2 empty:hidden">{live}</div>}
       </section>
 
       <section aria-labelledby="items-title" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
