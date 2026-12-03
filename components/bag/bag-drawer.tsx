@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { MAX_LINE_QUANTITY } from "@/lib/bag/bag";
 import { useBag } from "@/lib/bag/store";
 import { formatPeso, formatPesoShort } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 export const BAG_DRAWER_ID = "bag-drawer";
 
@@ -160,12 +162,14 @@ export function BagDrawer() {
                   <span className="font-bold">Subtotal</span>
                   <span className="font-heading text-2xl">{formatPeso(bag.subtotalCents)}</span>
                 </div>
-                <p id={`${BAG_DRAWER_ID}-checkout-note`} className="text-sm text-muted-foreground">
-                  Checkout opens in the next update. Your bag is saved on this device.
-                </p>
-                <Button type="button" size="lg" disabled aria-describedby={`${BAG_DRAWER_ID}-checkout-note`}>
+                <p className="text-sm text-muted-foreground">Delivery fee and final prices are worked out at checkout.</p>
+                <Link
+                  href="/checkout"
+                  onClick={() => bag.setOpen(false)}
+                  className={cn(buttonVariants({ size: "lg" }), "no-underline")}
+                >
                   Checkout
-                </Button>
+                </Link>
               </div>
             </>
           )}
