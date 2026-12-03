@@ -19,6 +19,8 @@ export function OrderSummary({
   lineProblems,
   onQty,
   onRemove,
+  chooseAgain = true,
+  title = "Your order",
 }: {
   lines: BagLine[];
   quote: Quote | null;
@@ -26,12 +28,15 @@ export function OrderSummary({
   lineProblems: Map<string, CheckoutProblem>;
   onQty: (key: string, quantity: number) => void;
   onRemove: (key: string) => void;
+  /** Offer a link back to the menu to re-pick options. The POS turns it off: leaving would lose the ticket. */
+  chooseAgain?: boolean;
+  title?: string;
 }) {
   const quoted = new Map(quote?.lines.map((l) => [l.lineKey, l]));
   return (
     <section aria-labelledby="summary-title" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 shadow-card">
       <h2 id="summary-title" className="font-heading text-2xl">
-        Your order
+        {title}
       </h2>
       <ul className="flex flex-col divide-y divide-border">
         {lines.map((line) => {
@@ -74,7 +79,7 @@ export function OrderSummary({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-destructive-soft px-3 py-2 text-sm font-semibold text-destructive">
                   <CircleAlert className="size-4 shrink-0" role="img" aria-label="Problem" />
                   <span className="flex-[1_1_12rem]">{problem.message}</span>
-                  {problem.productSlug && (
+                  {chooseAgain && problem.productSlug && (
                     <Link href={`/?item=${problem.productSlug}`} className="inline-flex min-h-11 items-center text-destructive underline underline-offset-2">
                       Choose again<span className="visually-hidden"> for {line.name}</span>
                     </Link>
