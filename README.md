@@ -87,6 +87,24 @@ The bag drawer's **Checkout** button opens `/checkout`. Prices and totals always
 - Guests get a private tracking link (`/track/<token>`). Signed-in people see their orders under **Orders**. A table can have at most 3 unpaid guest orders waiting.
 - Placing an order re-prices every line, checks the slot and the stock, charges the wallet and deducts stock in one database transaction. A double-clicked or retried submit returns the same order instead of charging twice.
 
+### Operations
+Staff open their screens from **Staff**, or the Kitchen and POS shortcuts in the header.
+
+| Screen | Who | What it does |
+|---|---|---|
+| `/staff/kitchen` | Barista, cashier, manager, owner | Lanes for Later (pickups not due yet), New, Preparing and Ready. One tap moves an order one step on. Cashiers also hand orders over, and collect cash first when a guest hasn't paid. |
+| `/staff/pos` | Cashier, manager, owner | Ring up counter or table sales. Take cash, or charge a customer's wallet with the 6-digit pay code from their **Wallet** page (valid 5 minutes, works once). |
+
+- **Status:** orders move forward only (placed → preparing → ready → picked up / served). Ready delivery orders wait for a rider (M6).
+- **Cancel and refund:**
+  - Customers and guests can cancel while an order is still placed.
+  - Staff can cancel any unfinished order, with a reason the customer sees.
+  - Wallet payments are refunded in full, automatically. Paid cash is handed back by a cashier.
+  - Stock is restored only when the kitchen hadn't started.
+- **Pay codes:** 5 wrong codes in 10 minutes lock that cashier out of wallet charges for a while.
+- **Notifications:** signed-in customers get a toast and a bell count when their order moves, and a list at `/notifications`. Browser alerts are opt-in from that page. Guests see their tracking page update.
+- **Live updates:** with the Pusher keys set (`PUSHER_APP_ID`, `PUSHER_SECRET`, `NEXT_PUBLIC_PUSHER_KEY`, `NEXT_PUBLIC_PUSHER_CLUSTER`), screens refresh the moment something changes. Without them (local development), the kitchen board refreshes every 5 seconds and customer pages every 10 seconds, plus whenever the tab regains focus.
+
 ## Scripts
 | Command | What it does |
 |---|---|
