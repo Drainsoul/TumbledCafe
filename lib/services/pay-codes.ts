@@ -57,6 +57,7 @@ export async function getLivePayCode(db: Db, userId: string, now: Date): Promise
   return row ?? null;
 }
 
+/** Whether the cashier has used up their attempts (for showing a warning; the POS relies on beginPayCodeAttempt). */
 export async function isPayCodeLockedOut(db: Db | DbTx, staffId: string, now: Date): Promise<boolean> {
   const since = new Date(now.getTime() - PAY_CODE_FAILURE_WINDOW_MS);
   const [row] = await db
@@ -67,16 +68,32 @@ export async function isPayCodeLockedOut(db: Db | DbTx, staffId: string, now: Da
 }
 
 /**
- * Find and lock the live code a cashier typed. Writes nothing: a wrong code is recorded with
- * `recordPayCodeFailure` after the caller's transaction, so the record survives its rollback.
+ * Start a POS wallet attempt: record it first, then count. Recording before counting makes the
+ * limit hold under concurrency: of any number of simultaneous attempts, at most five see a count
+ * of five or fewer. Run it outside the POS transaction so the record survives a rollback, and
+ * `clearPayCodeAttempt` it when the code turned out to be right (or the attempt failed for
+ * another reason, such as the balance). A wrong code keeps its record: that is the failure.
  */
+export async function beginPayCodeAttempt(db: Db, staffId: string, now: Date): Promise<{ attemptId: string; locked: boolean }> {
+  const [attempt] = await db.insert(payCodeFailures).values({ staffId, createdAt: now }).returning({ id: payCodeFailures.id });
+  const since = new Date(now.getTime() - PAY_CODE_FAILURE_WINDOW_MS);
+  const [row] = await db
+    .select({ n: count() })
+    .from(payCodeFailures)
+    .where(and(eq(payCodeFailures.staffId, staffId), gt(payCodeFailures.createdAt, since)));
+  return { attemptId: attempt.id, locked: (row?.n ?? 0) > PAY_CODE_MAX_FAILURES };
+}
+
+export async function clearPayCodeAttempt(db: Db, attemptId: string): Promise<void> {
+  await db.delete(payCodeFailures).where(eq(payCodeFailures.id, attemptId));
+}
+
+/** Find and lock the live code a cashier typed. Call `beginPayCodeAttempt` first; this writes nothing. */
 export async function claimPayCode(
   tx: DbTx,
   code: string,
-  staffId: string,
   now: Date,
-): Promise<{ ok: true; codeId: string; userId: string; fullName: string } | { ok: false; reason: "locked" | "invalid" }> {
-  if (await isPayCodeLockedOut(tx, staffId, now)) return { ok: false, reason: "locked" };
+): Promise<{ ok: true; codeId: string; userId: string; fullName: string } | { ok: false; reason: "invalid" }> {
   if (!/^[0-9]{6}$/.test(code)) return { ok: false, reason: "invalid" };
   const [row] = await tx
     .select({ codeId: walletPayCodes.id, userId: walletPayCodes.userId, fullName: users.fullName, isActive: users.isActive })
@@ -87,10 +104,6 @@ export async function claimPayCode(
     .for("update", { of: walletPayCodes });
   if (!row || !row.isActive) return { ok: false, reason: "invalid" };
   return { ok: true, codeId: row.codeId, userId: row.userId, fullName: row.fullName };
-}
-
-export async function recordPayCodeFailure(db: Db, staffId: string, now: Date): Promise<void> {
-  await db.insert(payCodeFailures).values({ staffId, createdAt: now });
 }
 
 export async function markPayCodeUsed(tx: DbTx, codeId: string, orderId: string | null, now: Date): Promise<void> {

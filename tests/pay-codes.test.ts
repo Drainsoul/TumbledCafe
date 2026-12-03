@@ -8,8 +8,9 @@ import {
   createPayCode,
   getLivePayCode,
   isPayCodeLockedOut,
+  beginPayCodeAttempt,
+  clearPayCodeAttempt,
   markPayCodeUsed,
-  recordPayCodeFailure,
 } from "@/lib/services/pay-codes";
 import { createUser } from "@/lib/services/users";
 import { createTestDb } from "./helpers/db";
@@ -32,7 +33,7 @@ afterEach(async () => {
   await close();
 });
 
-const claim = (code: string, now = NOW, staffId = cashier) => db.transaction((tx) => claimPayCode(tx, code, staffId, now));
+const claim = (code: string, now = NOW) => db.transaction((tx) => claimPayCode(tx, code, now));
 
 describe("pay codes", () => {
   it("makes a six-digit code that lasts five minutes", async () => {
@@ -82,18 +83,30 @@ describe("pay codes", () => {
     expect((await claim("777777", later(PAY_CODE_TTL_MS))).ok && true).toBe(true);
   });
 
-  it("locks a cashier out after five wrong codes in ten minutes, even for a right code", async () => {
-    const { code } = await createPayCode(db, cara, NOW);
-    for (let i = 0; i < 5; i++) await recordPayCodeFailure(db, cashier, NOW);
-    expect(await isPayCodeLockedOut(db, cashier, NOW)).toBe(true);
-    expect(await claim(code)).toEqual({ ok: false, reason: "locked" });
-    expect(await db.select().from(payCodeFailures)).toHaveLength(5);
+  it("counts every attempt before the lookup, so five attempts are allowed and the sixth is locked", async () => {
+    const attempts = [];
+    for (let i = 0; i < 6; i++) attempts.push(await beginPayCodeAttempt(db, cashier, NOW));
+    expect(attempts.map((a) => a.locked)).toEqual([false, false, false, false, false, true]);
+    expect(await db.select().from(payCodeFailures)).toHaveLength(6);
   });
 
-  it("forgets failures older than ten minutes", async () => {
-    for (let i = 0; i < 5; i++) await recordPayCodeFailure(db, cashier, NOW);
+  it("can't be raced: many attempts at once still lock all but five", async () => {
+    const attempts = await Promise.all(Array.from({ length: 12 }, () => beginPayCodeAttempt(db, cashier, NOW)));
+    expect(attempts.filter((a) => !a.locked).length).toBeLessThanOrEqual(5);
+  });
+
+  it("forgets an attempt that succeeded or failed for another reason", async () => {
+    for (let i = 0; i < 4; i++) await beginPayCodeAttempt(db, cashier, NOW);
+    const ok = await beginPayCodeAttempt(db, cashier, NOW);
+    await clearPayCodeAttempt(db, ok.attemptId);
+    expect((await beginPayCodeAttempt(db, cashier, NOW)).locked).toBe(false);
+  });
+
+  it("forgets attempts older than ten minutes, and keeps cashiers separate", async () => {
+    for (let i = 0; i < 5; i++) await beginPayCodeAttempt(db, cashier, NOW);
+    expect(await isPayCodeLockedOut(db, cashier, NOW)).toBe(true);
     expect(await isPayCodeLockedOut(db, cashier, later(10 * 60_000 + 1000))).toBe(false);
     const other = (await createUser(db, { email: "c2@t.test", password: "brew12345", fullName: "C2", role: "cashier" })).id;
-    expect(await isPayCodeLockedOut(db, other, NOW)).toBe(false);
+    expect((await beginPayCodeAttempt(db, other, NOW)).locked).toBe(false);
   });
 });
