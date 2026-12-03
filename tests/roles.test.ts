@@ -19,6 +19,9 @@ describe("roles", () => {
 
   it("sends guests to log in for account areas", () => {
     expect(routeAccess("/account", null)).toBe("login");
+    expect(routeAccess("/notifications", null)).toBe("login");
+    expect(routeAccess("/notifications", "customer")).toBe("allow");
+    expect(routeAccess("/notifications", "barista")).toBe("allow");
     expect(routeAccess("/wallet", undefined)).toBe("login");
     expect(routeAccess("/staff/kitchen", null)).toBe("login");
   });

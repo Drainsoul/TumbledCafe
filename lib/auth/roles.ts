@@ -36,6 +36,7 @@ const AREA_RULES: { prefix: string; roles: readonly Role[] }[] = [
   { prefix: "/account", roles: ROLES },
   { prefix: "/orders", roles: ROLES },
   { prefix: "/wallet", roles: ROLES },
+  { prefix: "/notifications", roles: ROLES },
 ];
 
 export type RouteAccess = "allow" | "login" | "forbidden";
