@@ -6,6 +6,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -159,3 +160,79 @@ export type Category = typeof categories.$inferSelect;
 export type Product = typeof products.$inferSelect;
 export type OptionGroup = typeof optionGroups.$inferSelect;
 export type ProductOption = typeof options.$inferSelect;
+
+// ---------------------------------------------------------------------------------------------
+// Inventory (M3)
+
+export const stockUnit = pgEnum("stock_unit", ["g", "ml", "pc"]);
+
+export const stockReason = pgEnum("stock_reason", ["restock", "order", "cancel", "adjust", "waste"]);
+
+export const inventoryItems = pgTable(
+  "inventory_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    unit: stockUnit("unit").notNull(),
+    /** Whole base units. Changed only inside a transaction that also writes stock_movements. */
+    qtyOnHand: integer("qty_on_hand").notNull().default(0),
+    lowStockThreshold: integer("low_stock_threshold").notNull().default(0),
+    /** Archived items leave the stock list but stay for past movements. */
+    isArchived: boolean("is_archived").notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("inventory_items_name_active_unique")
+      .on(sql`lower(${t.name})`)
+      .where(sql`${t.isArchived} = false`),
+    check("inventory_items_qty_nonnegative", sql`${t.qtyOnHand} >= 0`),
+    check("inventory_items_threshold_nonnegative", sql`${t.lowStockThreshold} >= 0`),
+  ],
+);
+
+export const productIngredients = pgTable(
+  "product_ingredients",
+  {
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => inventoryItems.id, { onDelete: "restrict" }),
+    qtyPerUnit: integer("qty_per_unit").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.productId, t.itemId] }),
+    index("product_ingredients_item_idx").on(t.itemId),
+    check("product_ingredients_qty_positive", sql`${t.qtyPerUnit} > 0`),
+  ],
+);
+
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => inventoryItems.id, { onDelete: "restrict" }),
+    /** Positive = stock in, negative = stock out. */
+    delta: integer("delta").notNull(),
+    reason: stockReason("reason").notNull(),
+    qtyAfter: integer("qty_after").notNull(),
+    note: text("note"),
+    /** Set for order and cancel movements once orders exist (M4). */
+    orderId: uuid("order_id"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("stock_movements_item_created_idx").on(t.itemId, t.createdAt),
+    check("stock_movements_delta_nonzero", sql`${t.delta} <> 0`),
+  ],
+);
+
+export type InventoryItem = typeof inventoryItems.$inferSelect;
+export type ProductIngredient = typeof productIngredients.$inferSelect;
+export type StockMovement = typeof stockMovements.$inferSelect;
+export type StockUnit = (typeof stockUnit.enumValues)[number];
+export type StockReason = (typeof stockReason.enumValues)[number];
