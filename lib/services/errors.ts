@@ -29,3 +29,14 @@ export function isUniqueViolation(error: unknown): boolean {
   }
   return false;
 }
+
+/** The name of the database constraint behind an error (Drizzle wraps the driver's error in `cause`). */
+export function violatedConstraintName(error: unknown): string | null {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 5; depth++) {
+    const constraint = (current as { constraint?: unknown }).constraint;
+    if (typeof constraint === "string") return constraint;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
