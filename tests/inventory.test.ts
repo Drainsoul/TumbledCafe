@@ -11,6 +11,7 @@ import {
   listItems,
   listMovements,
   recordMovement,
+  updateItem,
 } from "@/lib/services/inventory";
 import { ServiceError } from "@/lib/services/errors";
 import { productInputSchema } from "@/lib/validation/catalog";
@@ -157,5 +158,27 @@ describe("inventory service", () => {
     const [row] = await db.select().from(inventoryItems).where(eq(inventoryItems.id, id));
     expect(row.isArchived).toBe(true);
     expect(await db.select().from(stockMovements)).toHaveLength(1);
+  });
+});
+
+describe("updateItem", () => {
+  it("renames, changes the threshold and keeps the unit", async () => {
+    const created = await createItem(db, item(), userId);
+    const updated = await updateItem(db, created.id, { name: "Oat drink", lowStockThreshold: 300 });
+    expect(updated).toMatchObject({ name: "Oat drink", lowStockThreshold: 300, unit: "ml", qtyOnHand: 1000 });
+  });
+
+  it("throws NOT_FOUND for a missing item", async () => {
+    await expect(
+      updateItem(db, "00000000-0000-4000-8000-000000000000", { name: "X", lowStockThreshold: 1 }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("throws CONFLICT for a duplicate name", async () => {
+    await createItem(db, item({ name: "Fresh milk" }), userId);
+    const other = await createItem(db, item({ name: "Oat milk" }), userId);
+    await expect(updateItem(db, other.id, { name: "Fresh milk", lowStockThreshold: 1 })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
   });
 });

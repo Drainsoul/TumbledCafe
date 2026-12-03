@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
-import type { Db } from "@/lib/db";
+import type { Db, DbTx } from "@/lib/db";
 import {
   inventoryItems,
   productIngredients,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { MAX_STOCK_QTY, stockStatus, type StockStatus } from "@/lib/inventory/stock";
 import { formatQty } from "@/lib/inventory/units";
-import type { ItemInput, ItemUpdate, MovementInput } from "@/lib/validation/inventory";
+import type { ItemInput, ItemUpdate, MovementInput, RecipeLine } from "@/lib/validation/inventory";
 import { ServiceError, isUniqueViolation } from "./errors";
 
 export type InventoryRow = {
@@ -85,14 +85,46 @@ export async function updateItem(db: Db, id: string, input: ItemUpdate): Promise
 
 /** Soft-deletes the item. Refused while a product that isn't archived still uses it in a recipe. */
 export async function archiveItem(db: Db, id: string): Promise<void> {
-  const uses = await listRecipeUses(db, id);
-  if (uses.length > 0) {
-    throw new ServiceError("CONFLICT", `Remove it from these recipes first: ${uses.map((u) => u.name).join(", ")}.`);
+  await db.transaction(async (tx) => {
+    const [item] = await tx
+      .select({ id: inventoryItems.id })
+      .from(inventoryItems)
+      .where(and(eq(inventoryItems.id, id), eq(inventoryItems.isArchived, false)))
+      .for("update");
+    if (!item) throw new ServiceError("NOT_FOUND", "That item no longer exists.");
+    const uses = await listRecipeUses(tx, id);
+    if (uses.length > 0) {
+      throw new ServiceError("CONFLICT", `Remove it from these recipes first: ${uses.map((u) => u.name).join(", ")}.`);
+    }
+    await tx.update(inventoryItems).set({ isArchived: true, updatedAt: new Date() }).where(eq(inventoryItems.id, id));
+  });
+}
+
+// --- Recipes ------------------------------------------------------------------------------------
+
+/**
+ * Replaces the product's recipe. Locks the referenced item rows (in id order) so an item can't be
+ * archived while a recipe that uses it is being saved.
+ */
+export async function setProductRecipe(db: Db | DbTx, productId: string, recipe: RecipeLine[]): Promise<void> {
+  if (recipe.length > 0) {
+    const ids = [...new Set(recipe.map((l) => l.itemId))];
+    const found = await db
+      .select({ id: inventoryItems.id })
+      .from(inventoryItems)
+      .where(and(inArray(inventoryItems.id, ids), eq(inventoryItems.isArchived, false)))
+      .orderBy(asc(inventoryItems.id))
+      .for("update");
+    if (found.length !== ids.length) {
+      throw new ServiceError("INVALID_INPUT", "One of the recipe items no longer exists.");
+    }
   }
-  await db
-    .update(inventoryItems)
-    .set({ isArchived: true, updatedAt: new Date() })
-    .where(eq(inventoryItems.id, id));
+  await db.delete(productIngredients).where(eq(productIngredients.productId, productId));
+  if (recipe.length > 0) {
+    await db
+      .insert(productIngredients)
+      .values(recipe.map((l) => ({ productId, itemId: l.itemId, qtyPerUnit: l.qtyPerUnit })));
+  }
 }
 
 // --- Stock movements ----------------------------------------------------------------------------
@@ -148,6 +180,7 @@ export async function listItems(db: Db): Promise<InventoryRow[]> {
     .from(inventoryItems)
     .where(eq(inventoryItems.isArchived, false))
     .orderBy(asc(inventoryItems.name));
+  if (rows.length === 0) return [];
   const uses = await db
     .select({ itemId: productIngredients.itemId, n: count() })
     .from(productIngredients)
@@ -194,7 +227,7 @@ export async function listMovements(db: Db, itemId: string, limit = 50): Promise
 }
 
 /** Non-archived products whose recipe uses the item. */
-export async function listRecipeUses(db: Db, itemId: string): Promise<{ id: string; name: string }[]> {
+export async function listRecipeUses(db: Db | DbTx, itemId: string): Promise<{ id: string; name: string }[]> {
   return db
     .select({ id: products.id, name: products.name })
     .from(productIngredients)

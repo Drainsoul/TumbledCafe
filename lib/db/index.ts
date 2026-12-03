@@ -11,6 +11,9 @@ import * as schema from "./schema";
  */
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** The transaction handle passed to `db.transaction(async (tx) => ...)`. */
+export type DbTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 const PGLITE_PREFIX = "pglite:";
 
 let db: Db | undefined;

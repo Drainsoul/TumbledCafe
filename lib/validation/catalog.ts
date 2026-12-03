@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parsePesoToCents } from "@/lib/money";
+import { recipeSchema } from "./inventory";
 
 const PRICE_MESSAGE = "Enter a price like 160 or 160.50";
 /** ₱100,000. Prices are stored as 32-bit integers (max about ₱21.4M); this keeps typos far from that limit. */
@@ -64,6 +65,8 @@ export const productInputSchema = z
     isAvailable: z.boolean(),
     imageKey: z.string().regex(IMAGE_KEY_PATTERN, "Upload the photo again.").nullable(),
     optionGroups: z.array(optionGroupSchema).max(6, "Use 6 option groups or fewer."),
+    /** Left out keeps the saved recipe; an empty list clears it. */
+    recipe: recipeSchema.optional(),
   })
   .transform(({ price, optionGroups, ...rest }) => ({
     ...rest,

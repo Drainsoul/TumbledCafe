@@ -1,11 +1,21 @@
 import { and, asc, count, eq, inArray } from "drizzle-orm";
-import type { Db } from "@/lib/db";
-import { categories, optionGroups, options, products, type Category } from "@/lib/db/schema";
+import type { Db, DbTx } from "@/lib/db";
+import {
+  categories,
+  inventoryItems,
+  optionGroups,
+  options,
+  productIngredients,
+  products,
+  type Category,
+} from "@/lib/db/schema";
 import type { MenuOptionGroup } from "@/lib/catalog/pricing";
 import { slugify, uniqueSlug } from "@/lib/catalog/slug";
+import { isInStock, productStock, type ProductStock } from "@/lib/inventory/stock";
 import { centsToPesoInput } from "@/lib/money";
 import type { CategoryInput, ProductFormValues, ProductInput } from "@/lib/validation/catalog";
 import { ServiceError } from "./errors";
+import { setProductRecipe } from "./inventory";
 
 export type MenuProduct = {
   id: string;
@@ -26,9 +36,8 @@ export type AdminProductRow = {
   priceCents: number;
   imageKey: string | null;
   isAvailable: boolean;
+  stock: ProductStock;
 };
-
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // --- Categories ---------------------------------------------------------------------------------
 
@@ -73,12 +82,12 @@ export async function listCategories(db: Db): Promise<(Category & { productCount
 
 // --- Products -----------------------------------------------------------------------------------
 
-async function productSlugTaken(db: Db | Tx, slug: string, exceptId?: string) {
+async function productSlugTaken(db: Db | DbTx, slug: string, exceptId?: string) {
   const rows = await db.select({ id: products.id }).from(products).where(eq(products.slug, slug)).limit(1);
   return rows.length > 0 && rows[0].id !== exceptId;
 }
 
-async function writeOptionGroups(tx: Tx, productId: string, groups: ProductInput["optionGroups"]) {
+async function writeOptionGroups(tx: DbTx, productId: string, groups: ProductInput["optionGroups"]) {
   await tx.delete(optionGroups).where(eq(optionGroups.productId, productId));
   for (const [groupIndex, group] of groups.entries()) {
     const [row] = await tx
@@ -97,7 +106,7 @@ async function writeOptionGroups(tx: Tx, productId: string, groups: ProductInput
   }
 }
 
-async function assertActiveCategory(db: Db | Tx, categoryId: string) {
+async function assertActiveCategory(db: Db | DbTx, categoryId: string) {
   const rows = await db
     .select({ id: categories.id })
     .from(categories)
@@ -123,6 +132,7 @@ export async function createProduct(db: Db, input: ProductInput): Promise<{ id: 
       })
       .returning({ id: products.id, slug: products.slug });
     await writeOptionGroups(tx, row.id, input.optionGroups);
+    if (input.recipe !== undefined) await setProductRecipe(tx, row.id, input.recipe);
     return row;
   });
 }
@@ -144,6 +154,7 @@ export async function updateProduct(db: Db, id: string, input: ProductInput): Pr
       .returning({ id: products.id, slug: products.slug });
     if (!row) throw new ServiceError("NOT_FOUND", "That product no longer exists.");
     await writeOptionGroups(tx, id, input.optionGroups);
+    if (input.recipe !== undefined) await setProductRecipe(tx, id, input.recipe);
     return row;
   });
 }
@@ -159,6 +170,27 @@ export async function setProductAvailability(db: Db, id: string, isAvailable: bo
 
 export async function archiveProduct(db: Db, id: string): Promise<void> {
   await db.update(products).set({ isArchived: true, isAvailable: false }).where(eq(products.id, id));
+}
+
+/** Stock for many products in one query. Products without a recipe get `{ makeable: null }`. */
+async function loadStock(db: Db, productIds: string[]): Promise<Map<string, ProductStock>> {
+  const result = new Map<string, ProductStock>();
+  if (!productIds.length) return result;
+  const lines = await db
+    .select({
+      productId: productIngredients.productId,
+      name: inventoryItems.name,
+      qtyPerUnit: productIngredients.qtyPerUnit,
+      qtyOnHand: inventoryItems.qtyOnHand,
+    })
+    .from(productIngredients)
+    .innerJoin(inventoryItems, eq(inventoryItems.id, productIngredients.itemId))
+    .where(inArray(productIngredients.productId, productIds))
+    .orderBy(asc(inventoryItems.name));
+  const byProduct = new Map<string, typeof lines>();
+  for (const line of lines) byProduct.set(line.productId, [...(byProduct.get(line.productId) ?? []), line]);
+  for (const id of productIds) result.set(id, productStock(byProduct.get(id) ?? []));
+  return result;
 }
 
 async function loadOptionGroups(db: Db, productIds: string[]): Promise<Map<string, MenuOptionGroup[]>> {
@@ -200,6 +232,12 @@ export async function getProductForEdit(db: Db, id: string): Promise<(ProductFor
     .limit(1);
   if (!row) return null;
   const groups = (await loadOptionGroups(db, [id])).get(id) ?? [];
+  const recipe = await db
+    .select({ itemId: productIngredients.itemId, qtyPerUnit: productIngredients.qtyPerUnit })
+    .from(productIngredients)
+    .innerJoin(inventoryItems, eq(inventoryItems.id, productIngredients.itemId))
+    .where(eq(productIngredients.productId, id))
+    .orderBy(asc(inventoryItems.name));
   return {
     id: row.id,
     slug: row.slug,
@@ -209,6 +247,7 @@ export async function getProductForEdit(db: Db, id: string): Promise<(ProductFor
     price: centsToPesoInput(row.priceCents),
     isAvailable: row.isAvailable,
     imageKey: row.imageKey,
+    recipe: recipe.map((l) => ({ itemId: l.itemId, qtyPerUnit: String(l.qtyPerUnit) })),
     optionGroups: groups.map((g) => ({
       name: g.name,
       minSelect: g.minSelect,
@@ -229,10 +268,18 @@ async function liveProducts(db: Db) {
 
 export async function listProductsAdmin(db: Db): Promise<{ category: Category; products: AdminProductRow[] }[]> {
   const rows = await liveProducts(db);
+  const stockByProduct = await loadStock(db, rows.map((r) => r.products.id));
   const groups = new Map<string, { category: Category; products: AdminProductRow[] }>();
   for (const { products: p, categories: c } of rows) {
     const entry = groups.get(c.id) ?? { category: c, products: [] };
-    entry.products.push({ id: p.id, name: p.name, priceCents: p.priceCents, imageKey: p.imageKey, isAvailable: p.isAvailable });
+    entry.products.push({
+      id: p.id,
+      name: p.name,
+      priceCents: p.priceCents,
+      imageKey: p.imageKey,
+      isAvailable: p.isAvailable,
+      stock: stockByProduct.get(p.id) ?? productStock([]),
+    });
     groups.set(c.id, entry);
   }
   return [...groups.values()];
@@ -241,7 +288,9 @@ export async function listProductsAdmin(db: Db): Promise<{ category: Category; p
 /** The customer menu: active categories with their non-archived products (sold-out ones flagged). */
 export async function listMenu(db: Db): Promise<MenuCategory[]> {
   const rows = await liveProducts(db);
-  const groupsByProduct = await loadOptionGroups(db, rows.map((r) => r.products.id));
+  const ids = rows.map((r) => r.products.id);
+  const groupsByProduct = await loadOptionGroups(db, ids);
+  const stockByProduct = await loadStock(db, ids);
   const menu = new Map<string, MenuCategory>();
   for (const { products: p, categories: c } of rows) {
     const entry = menu.get(c.id) ?? { id: c.id, name: c.name, slug: c.slug, products: [] };
@@ -252,7 +301,7 @@ export async function listMenu(db: Db): Promise<MenuCategory[]> {
       description: p.description,
       priceCents: p.priceCents,
       imageKey: p.imageKey,
-      isAvailable: p.isAvailable,
+      isAvailable: p.isAvailable && isInStock(stockByProduct.get(p.id) ?? productStock([])),
       optionGroups: groupsByProduct.get(p.id) ?? [],
     });
     menu.set(c.id, entry);
