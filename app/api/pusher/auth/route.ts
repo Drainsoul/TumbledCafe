@@ -1,4 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/guards";
+import { getDb } from "@/lib/db";
+import { guestTokenExists } from "@/lib/services/orders";
 import { canSubscribe } from "@/lib/realtime/channels";
 import { getPusher } from "@/lib/realtime/server";
 
@@ -16,8 +18,7 @@ export async function POST(request: Request) {
 
   const user = await getCurrentUser();
   const viewer = user ? { id: user.id, role: user.role } : null;
-  // Guest order tokens are checked against the orders table once orders exist (M4).
-  const allowed = await canSubscribe(channel, viewer, async () => false);
+  const allowed = await canSubscribe(channel, viewer, (token) => guestTokenExists(getDb(), token));
   if (!allowed) return Response.json({ error: "Forbidden." }, { status: 403 });
 
   return Response.json(pusher.authorizeChannel(socketId, channel));
