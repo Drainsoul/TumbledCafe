@@ -64,6 +64,15 @@ Managers upload photos from **Admin → Products**. The browser sends each file 
    ]
    ```
 
+### Inventory
+Managers keep a storeroom in **Admin → Inventory**.
+
+- Quantities are whole numbers of grams (g), millilitres (ml) or pieces (pcs). An item's unit can't change after it's created.
+- Each product can have a recipe: how much of each item one unit uses. Edit it in the product form.
+- A product shows **Sold out** when it's switched off, or when any recipe ingredient can't cover one unit. A product with no recipe is never sold out for stock.
+- Restock, count and waste are recorded with who did it and why. Items at or below their low-stock level show in Admin.
+- `npm run db:seed` also adds a sample storeroom and recipes for the sample menu.
+
 ## Scripts
 | Command | What it does |
 |---|---|
@@ -74,7 +83,7 @@ Managers upload photos from **Admin → Products**. The browser sends each file 
 | `npm test` | Unit and database tests (Vitest + in-memory PGlite, no accounts needed) |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
-| `npm run db:seed` | Create the demo accounts |
+| `npm run db:seed` | Create the demo accounts, sample menu, storeroom and recipes |
 | `npm run db:studio` | Browse the database with Drizzle Studio |
 
 ## Roles
