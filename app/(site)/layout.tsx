@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { BagDrawer } from "@/components/bag/bag-drawer";
+import { SignedInNotifications } from "@/components/notifications/signed-in-notifications";
 import { MobileNav } from "@/components/site/mobile-nav";
 import { SiteHeader } from "@/components/site/site-header";
 import { UrlNotices } from "@/components/site/url-notices";
@@ -18,6 +19,9 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
       <BagDrawer />
       <Suspense>
         <UrlNotices />
+      </Suspense>
+      <Suspense>
+        <SignedInNotifications />
       </Suspense>
     </>
   );

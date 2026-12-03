@@ -1,8 +1,7 @@
 import { Suspense } from "react";
-import { Bell } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { BagButton } from "./bag-button";
 import { Logo } from "./logo";
+import { NotificationBell } from "./notification-bell";
 import { NavLinks } from "./nav-links";
 import { UserMenu, UserMenuFallback } from "./user-menu";
 
@@ -14,9 +13,7 @@ export function SiteHeader() {
         <Logo />
         <NavLinks />
         <div className="flex-1" />
-        <Button variant="ghost" size="icon" aria-label="Notifications" disabled>
-          <Bell aria-hidden="true" />
-        </Button>
+        <NotificationBell />
         <BagButton />
         <Suspense fallback={<UserMenuFallback />}>
           <UserMenu />
