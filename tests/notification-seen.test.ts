@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newSince } from "@/lib/notifications/seen";
+import { EMPTY_MARK, newSince } from "@/lib/notifications/seen";
 
 const n = (id: string, createdAt: string) => ({ id, createdAt });
 const A = n("a", "2026-12-03T01:00:00.000Z");
@@ -9,7 +9,12 @@ const C = n("c", "2026-12-03T01:02:00.000Z");
 describe("newSince", () => {
   it("toasts nothing on a first look, and remembers the newest", () => {
     expect(newSince([C, B, A], null)).toEqual({ fresh: [], seen: { id: "c", createdAt: C.createdAt } });
-    expect(newSince([], null)).toEqual({ fresh: [], seen: null });
+  });
+
+  it("toasts a brand-new account's first notification: an empty first look still leaves a mark", () => {
+    const first = newSince([], null);
+    expect(first).toEqual({ fresh: [], seen: EMPTY_MARK });
+    expect(newSince([A], first.seen)).toEqual({ fresh: [A], seen: { id: "a", createdAt: A.createdAt } });
   });
 
   it("returns what arrived since, oldest first", () => {
