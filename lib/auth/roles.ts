@@ -3,6 +3,10 @@ export const ROLES = ["customer", "cashier", "barista", "rider", "manager", "own
 export type Role = (typeof ROLES)[number];
 
 export const STAFF_ROLES = ["cashier", "barista", "rider", "manager", "owner"] as const satisfies readonly Role[];
+/** Who works the kitchen board: start, ready and staff cancel. */
+export const KITCHEN_ROLES = ["barista", "cashier", "manager", "owner"] as const satisfies readonly Role[];
+/** Who handles money at the counter: hand over, mark paid and the POS. */
+export const CASH_ROLES = ["cashier", "manager", "owner"] as const satisfies readonly Role[];
 export const MANAGEMENT_ROLES = ["manager", "owner"] as const satisfies readonly Role[];
 
 export const ROLE_LABELS: Record<Role, string> = {
