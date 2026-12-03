@@ -16,6 +16,7 @@ export type OrderView = {
   guestName: string | null;
   paymentMethod: Order["paymentMethod"];
   paymentStatus: Order["paymentStatus"];
+  cancelReason: string | null;
   subtotalCents: number;
   deliveryFeeCents: number;
   totalCents: number;
@@ -76,6 +77,7 @@ async function view(db: Db, where: ReturnType<typeof and>): Promise<OrderView | 
     guestName: o.guestName,
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
+    cancelReason: o.cancelReason,
     subtotalCents: o.subtotalCents,
     deliveryFeeCents: o.deliveryFeeCents,
     totalCents: o.totalCents,

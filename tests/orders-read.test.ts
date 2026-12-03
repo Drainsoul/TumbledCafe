@@ -4,6 +4,7 @@ import { cafeTables } from "@/lib/db/schema";
 import { canSubscribe } from "@/lib/realtime/channels";
 import { createCategory, createProduct } from "@/lib/services/catalog";
 import { placeOrder, type Actor } from "@/lib/services/checkout";
+import { cancelOrder } from "@/lib/services/operations";
 import { getOrderByGuestToken, getOrderForCustomer, guestTokenExists, listOrdersForCustomer } from "@/lib/services/orders";
 import { ensureSeedTables, ensureStoreSettings } from "@/lib/services/store";
 import { createUser } from "@/lib/services/users";
@@ -77,6 +78,12 @@ describe("order reads", () => {
       items: [{ productName: "Ube Ensaymada", optionSummary: "", unitPriceCents: 9500, quantity: 2, lineTotalCents: 19000 }],
     });
     expect(view?.events.map((e) => e.status)).toEqual(["placed"]);
+  });
+
+  it("shows why an order was cancelled", async () => {
+    const placed = await order(cara);
+    await cancelOrder(db, { code: placed.code, reason: "Changed my mind" }, { kind: "customer", userId: cara.id });
+    expect(await getOrderForCustomer(db, placed.code, cara.id)).toMatchObject({ status: "cancelled", cancelReason: "Changed my mind", paymentStatus: "refunded" });
   });
 
   it("hides an order from every other account", async () => {
