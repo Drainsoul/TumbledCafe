@@ -161,15 +161,16 @@ export async function takenSlotCounts(db: Db | DbTx, from: Date, to: Date): Prom
   return new Map(rows.flatMap((r) => (r.at ? [[r.at.getTime(), r.n] as const] : [])));
 }
 
-/** An earlier submit with the same request id: return it only to the same account, or to a guest for a guest order. */
+/** An earlier checkout submit with the same request id: return it only to the same account, or to a guest for a guest order. */
 async function findReplay(db: Db, clientRequestId: string, actor: Actor): Promise<PlaceOrderResult | null> {
   const [row] = await db
-    .select({ id: orders.id, code: orders.code, guestToken: orders.guestToken, customerId: orders.customerId })
+    .select({ id: orders.id, code: orders.code, guestToken: orders.guestToken, customerId: orders.customerId, placedById: orders.placedById })
     .from(orders)
     .where(eq(orders.clientRequestId, clientRequestId))
     .limit(1);
   if (!row) return null;
-  const sameActor = actor ? row.customerId === actor.id : row.customerId === null;
+  // POS orders are never replayed through checkout: their request ids belong to the cashier.
+  const sameActor = row.placedById === null && (actor ? row.customerId === actor.id : row.customerId === null);
   return sameActor ? { ok: true, order: { id: row.id, code: row.code, guestToken: row.guestToken } } : fail({ message: MESSAGES.replay });
 }
 

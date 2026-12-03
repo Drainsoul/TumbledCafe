@@ -71,6 +71,8 @@ export const walletTransactions = pgTable(
     index("wallet_tx_user_created_idx").on(t.userId, t.createdAt),
     index("wallet_tx_order_idx").on(t.orderId),
     check("wallet_tx_amount_nonzero", sql`${t.amountCents} <> 0`),
+    /** Backstop: an order is refunded at most once, however cancels race. */
+    uniqueIndex("wallet_tx_one_refund_per_order").on(t.orderId).where(sql`${t.type} = 'refund'`),
   ],
 );
 
@@ -331,6 +333,12 @@ export const orders = pgTable(
     paymentStatus: paymentStatus("payment_status").notNull(),
     status: orderStatus("status").notNull().default("placed"),
     riderId: uuid("rider_id").references(() => users.id, { onDelete: "set null" }),
+    /** The staff member who rang it up at the POS (null for online and QR orders). */
+    placedById: uuid("placed_by_id").references(() => users.id, { onDelete: "set null" }),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidById: uuid("paid_by_id").references(() => users.id, { onDelete: "set null" }),
+    cancelReason: text("cancel_reason"),
+    cancelledById: uuid("cancelled_by_id").references(() => users.id, { onDelete: "set null" }),
     /** Idempotency key from the checkout page: a retried submit returns the same order. */
     clientRequestId: uuid("client_request_id").notNull(),
     ...timestamps,
@@ -341,6 +349,7 @@ export const orders = pgTable(
     uniqueIndex("orders_client_request_unique").on(t.clientRequestId),
     index("orders_customer_created_idx").on(t.customerId, t.createdAt),
     index("orders_pickup_slot_idx").on(t.pickupSlotAt).where(sql`${t.pickupSlotAt} IS NOT NULL`),
+    index("orders_active_idx").on(t.createdAt).where(sql`${t.status} IN ('placed', 'preparing', 'ready')`),
     check(
       "orders_customer_or_guest",
       sql`${t.customerId} IS NOT NULL OR (${t.guestName} IS NOT NULL AND ${t.guestToken} IS NOT NULL)`,
@@ -401,3 +410,67 @@ export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderStatus = (typeof orderStatus.enumValues)[number];
 export type Fulfillment = (typeof fulfillment.enumValues)[number];
+
+// ---------------------------------------------------------------------------------------------
+// Operations (M5): notifications and in-store wallet pay codes
+
+export const NOTIFICATION_KINDS = ["status", "paid", "cancelled"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+    index("notifications_unread_idx").on(t.userId).where(sql`${t.readAt} IS NULL`),
+    check("notifications_kind_valid", sql`${t.kind} IN ('status', 'paid', 'cancelled')`),
+  ],
+);
+
+/** A short-lived code a customer reads out so a cashier can charge their wallet at the POS. */
+export const walletPayCodes = pgTable(
+  "wallet_pay_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("wallet_pay_codes_live_code_unique").on(t.code).where(sql`${t.usedAt} IS NULL`),
+    index("wallet_pay_codes_user_idx").on(t.userId),
+    check("wallet_pay_codes_code_format", sql`${t.code} ~ '^[0-9]{6}$'`),
+  ],
+);
+
+/** Wrong pay codes typed at the POS, per cashier, for the brute-force lockout. */
+export const payCodeFailures = pgTable(
+  "pay_code_failures",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    staffId: uuid("staff_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pay_code_failures_staff_created_idx").on(t.staffId, t.createdAt)],
+);
+
+export type Notification = typeof notifications.$inferSelect;
+export type WalletPayCode = typeof walletPayCodes.$inferSelect;

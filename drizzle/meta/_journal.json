@@ -36,6 +36,13 @@
       "when": 1796303061578,
       "tag": "0004_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796317324794,
+      "tag": "0005_operations",
+      "breakpoints": true
     }
   ]
 }

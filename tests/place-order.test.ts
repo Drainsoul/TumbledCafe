@@ -259,6 +259,15 @@ describe("placeOrder: guests and tables", () => {
     expect(await orderCount()).toBe(1);
   });
 
+  it("never hands a POS order to a guest replaying its request id", async () => {
+    const input = atTable();
+    await rawOrder({ clientRequestId: input.clientRequestId, customerId: null, channel: "pos", fulfillment: "counter", guestName: "Jo", guestToken: "p".repeat(32), placedById: ben.id });
+    expect(await placeOrder(db, input, null, NINE_AM)).toEqual({
+      ok: false,
+      problems: [{ message: "Something went wrong. Reload checkout and try again." }],
+    });
+  });
+
   it("caps open unpaid guest orders at three per table", async () => {
     for (let i = 0; i < 3; i++) expect((await placeOrder(db, atTable(), null, NINE_AM)).ok).toBe(true);
     expect(await placeOrder(db, atTable(), null, NINE_AM)).toMatchObject({
