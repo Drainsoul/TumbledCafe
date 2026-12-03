@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { LayoutDashboard, UserRound } from "lucide-react";
+import { ChefHat, LayoutDashboard, Store, UserRound } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/guards";
-import { isManagement, isStaff } from "@/lib/auth/roles";
+import { CASH_ROLES, KITCHEN_ROLES, hasRole, isManagement, isStaff } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 
 /** Reads the session, so it must render inside <Suspense> (Cache Components). */
@@ -23,9 +23,19 @@ export async function UserMenu() {
   }
 
   const workArea = isManagement(user.role) ? { href: "/admin", label: "Admin" } : isStaff(user.role) ? { href: "/staff", label: "Staff" } : null;
+  const shortcuts = [
+    hasRole(user.role, KITCHEN_ROLES) && { href: "/staff/kitchen", label: "Kitchen", icon: ChefHat },
+    hasRole(user.role, CASH_ROLES) && { href: "/staff/pos", label: "POS", icon: Store },
+  ].filter((s): s is { href: string; label: string; icon: typeof ChefHat } => Boolean(s));
 
   return (
     <div className="flex items-center gap-1">
+      {shortcuts.map(({ href, label, icon: Icon }) => (
+        <Link key={href} href={href} className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "hidden no-underline lg:inline-flex")}>
+          <Icon aria-hidden="true" />
+          {label}
+        </Link>
+      ))}
       {workArea && (
         <Link
           href={workArea.href}

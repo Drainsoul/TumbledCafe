@@ -215,6 +215,33 @@
   }
 }
 
+/* Kitchen board (modern-web-guidance interactions-in-complex-layouts): each lane is a containment
+   boundary, so moving a card reflows only its lane. The intrinsic size is a placeholder for the first render. */
+@media (min-width: 64rem) {
+  .kitchen-lane {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 300px auto 800px;
+    max-block-size: calc(100dvh - 12rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  @supports not (content-visibility: auto) {
+    .kitchen-lane {
+      contain: layout style paint;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kitchen-card {
+    animation: kitchen-card-in 200ms ease-out;
+  }
+  @keyframes kitchen-card-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

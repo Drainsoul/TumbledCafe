@@ -11,7 +11,7 @@ export type LiveScheduler = {
   state(): "idle" | "running";
 };
 
-type IntervalId = ReturnType<typeof setInterval>;
+type IntervalId = number | ReturnType<typeof setInterval>;
 
 export function createLiveScheduler(opts: {
   refetch: () => Promise<void>;
