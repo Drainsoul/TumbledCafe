@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayHours } from "@/lib/db/schema";
-import { hoursLabel, isOfferedSlot, isOpenNow, pickupSlots, usualHoursLabel, zonedDateTime, zonedParts, type SlotSettings } from "@/lib/slots";
+import { hoursLabel, isOfferedSlot, isOpenNow, pickupLabel, pickupSlots, usualHoursLabel, zonedDateTime, zonedParts, type SlotSettings } from "@/lib/slots";
 
 const allWeek = (): DayHours[] => Array.from({ length: 7 }, () => ({ open: "07:00", close: "21:00" }));
 
@@ -112,5 +112,14 @@ describe("usual hours label", () => {
     hours[0] = { open: "08:00", close: "18:00" };
     expect(usualHoursLabel(settings({ hours }))).toBe("Open daily · see today's hours");
     expect(usualHoursLabel(settings({ hours: Array.from({ length: 7 }, () => null) }))).toBe("Hours to be announced");
+  });
+});
+
+describe("pickup label", () => {
+  it("says Today or Tomorrow in store time, else the date", () => {
+    const now = at("2026-12-03T01:00:00Z"); // 09:00 Thu 3 Dec, Manila
+    expect(pickupLabel(manila("2026-12-03T10:15:00"), now, "Asia/Manila")).toBe("10:15 AM, Today");
+    expect(pickupLabel(manila("2026-12-04T07:00:00"), now, "Asia/Manila")).toBe("7:00 AM, Tomorrow");
+    expect(pickupLabel(manila("2026-12-06T12:30:00"), now, "Asia/Manila")).toBe("12:30 PM, Sun 6 Dec");
   });
 });

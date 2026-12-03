@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireUserPage } from "@/lib/auth/guards";
@@ -52,7 +53,16 @@ async function WalletDetails() {
                   <p className="font-bold">{TX_LABELS[tx.type]}</p>
                   <p className="text-sm text-muted-foreground">
                     <time dateTime={tx.createdAt.toISOString()}>{dateFormat.format(tx.createdAt)}</time>
-                    {tx.note ? ` · ${tx.note}` : ""}
+                    {tx.orderCode ? (
+                      <>
+                        {" · "}
+                        <Link href={`/orders/${tx.orderCode}`}>Order {tx.orderCode}</Link>
+                      </>
+                    ) : tx.note ? (
+                      ` · ${tx.note}`
+                    ) : (
+                      ""
+                    )}
                   </p>
                 </div>
                 <div className="text-right">

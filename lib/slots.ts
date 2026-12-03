@@ -140,3 +140,20 @@ export function usualHoursLabel(settings: Pick<SlotSettings, "hours">): string {
   const same = open.length === 7 && open.every((d) => d.open === open[0].open && d.close === open[0].close);
   return same ? `Hours ${formatClock(open[0].open)} – ${formatClock(open[0].close)}` : "Open daily · see today's hours";
 }
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "10:15 AM, Today", "7:00 AM, Tomorrow" or "12:30 PM, Sun 6 Dec", in store time. */
+export function pickupLabel(at: Date, now: Date, timeZone: string): string {
+  const slot = zonedParts(at, timeZone);
+  const today = zonedParts(now, timeZone);
+  const tomorrow = addDays(today, 1);
+  const same = (a: CalendarDate, b: CalendarDate) => a.year === b.year && a.month === b.month && a.day === b.day;
+  const day = same(slot, today)
+    ? "Today"
+    : same(slot, tomorrow)
+      ? "Tomorrow"
+      : `${DAY_NAMES[slot.weekday]} ${slot.day} ${MONTH_NAMES[slot.month - 1]}`;
+  return `${formatClock(slot.minutes)}, ${day}`;
+}

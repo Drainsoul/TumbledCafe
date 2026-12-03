@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { orders, users } from "@/lib/db/schema";
+import { chargeWallet } from "@/lib/services/wallet";
 import { SIGNUP_CREDIT_CENTS } from "@/lib/money";
 import { ServiceError } from "@/lib/services/errors";
 import {
@@ -89,5 +90,30 @@ describe("wallet constraint", () => {
   it("refuses a negative balance at the database level", async () => {
     const user = await registerCustomer(db, ana);
     await expect(db.update(users).set({ walletBalanceCents: -1 }).where(eq(users.id, user.id))).rejects.toThrow();
+  });
+});
+
+describe("wallet history", () => {
+  it("links a payment to its order code", async () => {
+    const user = await registerCustomer(db, ana);
+    const [order] = await db
+      .insert(orders)
+      .values({
+        code: "TC-4F7K",
+        customerId: user.id,
+        channel: "online",
+        fulfillment: "delivery",
+        subtotalCents: 9500,
+        deliveryFeeCents: 4900,
+        totalCents: 14400,
+        paymentMethod: "wallet",
+        paymentStatus: "paid",
+        clientRequestId: crypto.randomUUID(),
+      })
+      .returning();
+    await db.transaction((tx) => chargeWallet(tx, user.id, 14400, order.id, "Order TC-4F7K"));
+    const [payment, credit] = await listWalletTransactions(db, user.id);
+    expect(payment).toMatchObject({ type: "payment", amountCents: -14400, orderCode: "TC-4F7K" });
+    expect(credit).toMatchObject({ type: "signup_credit", orderCode: null });
   });
 });

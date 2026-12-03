@@ -1,6 +1,6 @@
 import { desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { users, walletTransactions } from "@/lib/db/schema";
+import { orders, users, walletTransactions } from "@/lib/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import type { Role } from "@/lib/auth/roles";
 import { SIGNUP_CREDIT_CENTS } from "@/lib/money";
@@ -108,8 +108,10 @@ export async function listWalletTransactions(db: Db, userId: string, limit = 50)
       balanceAfterCents: walletTransactions.balanceAfterCents,
       note: walletTransactions.note,
       createdAt: walletTransactions.createdAt,
+      orderCode: orders.code,
     })
     .from(walletTransactions)
+    .leftJoin(orders, eq(orders.id, walletTransactions.orderId))
     .where(eq(walletTransactions.userId, userId))
     .orderBy(desc(walletTransactions.createdAt))
     .limit(limit);
