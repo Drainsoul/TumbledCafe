@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/guards";
 import { getDb } from "@/lib/db";
+import { publishNewOrder } from "@/lib/realtime/order-events";
 import { placeOrder, quoteOrder, type CheckoutProblem, type Quote } from "@/lib/services/checkout";
 import { getStoreSettings } from "@/lib/services/store";
 import { FULFILLMENTS, MAX_ORDER_LINES, checkoutInputSchema, checkoutLineSchema } from "@/lib/validation/checkout";
@@ -54,6 +55,8 @@ export async function placeOrderAction(input: unknown): Promise<{ ok: false; pro
   if (!result.ok) return result;
 
   updateTag("menu");
+  // Before redirect(), which throws.
+  await publishNewOrder();
   const { code, guestToken } = result.order;
   redirect(guestToken ? `/track/${guestToken}?placed=1` : `/orders/${code}?placed=1`);
 }
