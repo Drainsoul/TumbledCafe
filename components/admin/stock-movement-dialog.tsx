@@ -15,6 +15,8 @@ import { AMOUNT_PATTERN, formatQty, unitSuffix } from "@/lib/inventory/units";
 
 export type MovementTarget = { id: string; name: string; unit: StockUnit; qtyOnHand: number };
 
+const TRANSPORT_ERROR = "Couldn't save. Check your connection and try again.";
+
 const COPY: Record<MovementKind, { label: string; submit: string; noteHint?: string }> = {
   restock: { label: "Amount received", submit: "Add stock" },
   adjust: { label: "Counted amount", submit: "Save count" },
@@ -26,21 +28,36 @@ export function StockMovementDialog({
   item,
   kind,
   onClose,
+  onSaved,
 }: {
   item: MovementTarget | null;
   kind: MovementKind;
   onClose: () => void;
+  /** Called with the item's id after a successful save, just before the dialog closes. */
+  onSaved?: (id: string) => void;
 }) {
   const uid = useId();
   return (
     <ModalDialog open={item !== null} onClose={onClose} labelledBy={`${uid}-title`}>
-      {item && <MovementForm key={`${item.id}-${kind}`} titleId={`${uid}-title`} item={item} kind={kind} onClose={onClose} />}
+      {item && <MovementForm key={`${item.id}-${kind}`} titleId={`${uid}-title`} item={item} kind={kind} onClose={onClose} onSaved={onSaved} />}
     </ModalDialog>
   );
 }
 
 /** Mounted only while the dialog is open, so useFormA11y finds the form. */
-function MovementForm({ titleId, item, kind, onClose }: { titleId: string; item: MovementTarget; kind: MovementKind; onClose: () => void }) {
+function MovementForm({
+  titleId,
+  item,
+  kind,
+  onClose,
+  onSaved,
+}: {
+  titleId: string;
+  item: MovementTarget;
+  kind: MovementKind;
+  onClose: () => void;
+  onSaved?: (id: string) => void;
+}) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   useFormA11y(formRef);
@@ -60,15 +77,22 @@ function MovementForm({ titleId, item, kind, onClose }: { titleId: string; item:
     e.preventDefault();
     const data = new FormData(e.currentTarget);
     startTransition(async () => {
-      const res = await recordMovementAction(item.id, {
-        kind,
-        amount: String(data.get("amount") ?? ""),
-        note: String(data.get("note") ?? ""),
-      });
+      let res: MovementResult;
+      try {
+        res = await recordMovementAction(item.id, {
+          kind,
+          amount: String(data.get("amount") ?? ""),
+          note: String(data.get("note") ?? ""),
+        });
+      } catch {
+        // The request itself failed (offline, server error). Keep the dialog open and let them retry.
+        res = { ok: false, message: TRANSPORT_ERROR };
+      }
       if (!res.ok) {
         setResult((prev) => ({ error: res, attempt: (prev?.attempt ?? 0) + 1 }));
         return;
       }
+      onSaved?.(item.id);
       onClose();
       router.refresh();
       // After the modal has closed: a toast shown while the page is inert would be missed.

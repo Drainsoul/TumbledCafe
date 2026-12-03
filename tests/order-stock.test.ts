@@ -52,8 +52,8 @@ async function setup(milkQty: number) {
   const milk = await item("Fresh milk", milkQty);
   const latte = await product("Spanish Latte");
   const mocha = await product("Iced Mocha");
-  await setProductRecipe(db, latte, [{ itemId: milk.id, qtyPerUnit: 180 }]);
-  await setProductRecipe(db, mocha, [{ itemId: milk.id, qtyPerUnit: 150 }]);
+  await db.transaction((tx) => setProductRecipe(tx, latte, [{ itemId: milk.id, qtyPerUnit: 180 }]));
+  await db.transaction((tx) => setProductRecipe(tx, mocha, [{ itemId: milk.id, qtyPerUnit: 150 }]));
   return { milk, latte, mocha };
 }
 
@@ -74,7 +74,7 @@ describe("deductStockForOrder", () => {
     const { latte } = await setup(500);
     const beans = await item("Beans", 1000);
     const toast = await product("Toast");
-    await setProductRecipe(db, toast, [{ itemId: beans.id, qtyPerUnit: 10 }]);
+    await db.transaction((tx) => setProductRecipe(tx, toast, [{ itemId: beans.id, qtyPerUnit: 10 }]));
     const lines = [
       { productId: toast, quantity: 1 },
       { productId: latte, quantity: 3 },
@@ -141,8 +141,8 @@ describe("restoreStockForOrder", () => {
     const { milk, latte, mocha } = await setup(700);
     const orderId = crypto.randomUUID();
     await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: latte, quantity: 2 }], null));
-    await setProductRecipe(db, latte, []);
-    await setProductRecipe(db, mocha, []);
+    await db.transaction((tx) => setProductRecipe(tx, latte, []));
+    await db.transaction((tx) => setProductRecipe(tx, mocha, []));
     await archiveItem(db, milk.id);
     await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
     const [row] = await db.select().from(inventoryItems).where(eq(inventoryItems.id, milk.id));

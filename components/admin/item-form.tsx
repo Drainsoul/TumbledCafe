@@ -209,7 +209,12 @@ function ArchiveItemButton({ id, name }: { id: string; name: string }) {
               disabled={busy}
               onClick={() =>
                 startTransition(async () => {
-                  const result = await archiveItemAction(id);
+                  let result: Awaited<ReturnType<typeof archiveItemAction>>;
+                  try {
+                    result = await archiveItemAction(id);
+                  } catch {
+                    result = { ok: false, message: "Couldn't archive it. Check your connection and try again." };
+                  }
                   if (!result.ok) {
                     setRefusal((prev) => ({ message: result.message ?? "Couldn't archive it.", attempt: (prev?.attempt ?? 0) + 1 }));
                     return;

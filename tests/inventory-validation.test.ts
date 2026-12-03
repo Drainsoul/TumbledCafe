@@ -37,6 +37,9 @@ describe("itemInputSchema", () => {
     const r = itemInputSchema.parse({ name: " Milk ", unit: "ml", lowStockThreshold: "1,000" });
     expect(r).toEqual({ name: "Milk", unit: "ml", lowStockThreshold: 1000, openingQty: 0 });
   });
+  it.each(["", "  "])("treats a blank opening amount (%j) as 0", (openingQty) => {
+    expect(itemInputSchema.parse({ name: "Milk", unit: "ml", lowStockThreshold: "10", openingQty }).openingQty).toBe(0);
+  });
   it("reports field errors", () => {
     const r = itemInputSchema.safeParse({ name: " ", unit: "kg", lowStockThreshold: "1.5", openingQty: "x" });
     expect(messages(r)).toEqual(expect.arrayContaining(["Enter an item name.", "Choose a unit.", WHOLE]));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, ClipboardCheck, PackagePlus, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,7 +16,7 @@ type Filter = "all" | "restock";
 
 const ACTIONS: { kind: MovementKind; label: string; icon: typeof PackagePlus }[] = [
   { kind: "restock", label: "Restock", icon: PackagePlus },
-  { kind: "adjust", label: "Adjust", icon: ClipboardCheck },
+  { kind: "adjust", label: "Count", icon: ClipboardCheck },
   { kind: "waste", label: "Waste", icon: Trash2 },
 ];
 
@@ -29,6 +29,24 @@ export function InventoryList({ rows }: { rows: InventoryRow[] }) {
 
   const needing = rows.filter((r) => needsRestock(r.status));
   const visible = filter === "all" ? rows : needing;
+
+  // With the filter on, a movement can drop its own row, taking the dialog's opener with it. Remember
+  // where the user was, and once the refreshed rows arrive, move focus on if the opener is gone.
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const savedRef = useRef<{ id: string; nextId: string | null } | null>(null);
+  useEffect(() => {
+    const saved = savedRef.current;
+    if (!saved) return;
+    savedRef.current = null;
+    const stillListed = rows.some((r) => r.id === saved.id && (filter === "all" || needsRestock(r.status)));
+    if (stillListed) return; // the opener is still there
+    const next = saved.nextId ? document.querySelector<HTMLElement>(`[data-item-id="${saved.nextId}"] button`) : null;
+    (next ?? chipRef.current)?.focus();
+  }, [rows, filter]); // rows changes only when a refresh lands, not when the dialog closes
+  const rememberSaved = (id: string) => {
+    const index = visible.findIndex((r) => r.id === id);
+    savedRef.current = { id, nextId: visible[index + 1]?.id ?? null };
+  };
 
   if (rows.length === 0) {
     return (
@@ -51,6 +69,7 @@ export function InventoryList({ rows }: { rows: InventoryRow[] }) {
           return (
             <button
               key={f.value}
+              ref={f.value === "restock" ? chipRef : undefined}
               type="button"
               aria-pressed={pressed}
               onClick={() => setFilter(f.value)}
@@ -71,7 +90,7 @@ export function InventoryList({ rows }: { rows: InventoryRow[] }) {
         ) : (
           <ul className="divide-y divide-border">
             {visible.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
+              <li key={item.id} data-item-id={item.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
                 <div className="min-w-0 flex-[1_1_11rem]">
                   <p className="font-bold">{item.name}</p>
                   <p className="text-sm text-muted-foreground">
@@ -119,7 +138,7 @@ export function InventoryList({ rows }: { rows: InventoryRow[] }) {
         )}
       </section>
 
-      <StockMovementDialog item={activeItem} kind={active?.kind ?? "restock"} onClose={() => setActive(null)} />
+      <StockMovementDialog item={activeItem} kind={active?.kind ?? "restock"} onSaved={rememberSaved} onClose={() => setActive(null)} />
     </>
   );
 }

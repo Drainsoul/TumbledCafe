@@ -31,7 +31,11 @@ export const itemInputSchema = z.object({
   name: itemName,
   unit: z.enum(units, "Choose a unit."),
   lowStockThreshold: amountText(0, MAX_STOCK_QTY),
-  openingQty: amountText(0, MAX_STOCK_QTY).prefault("0"),
+  // Blank (or missing) means 0, whichever way the form was submitted.
+  openingQty: z.preprocess(
+    (value) => (value === undefined || (typeof value === "string" && value.trim() === "") ? "0" : value),
+    amountText(0, MAX_STOCK_QTY),
+  ),
 });
 
 export const itemUpdateSchema = z.object({

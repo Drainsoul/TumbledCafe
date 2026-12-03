@@ -25,7 +25,7 @@ const { createCategoryAction, updateCategoryAction, deleteCategoryAction } = awa
 const { saveProductAction, toggleAvailabilityAction, archiveProductAction } = await import("@/app/(site)/admin/products/actions");
 const { requestImageUpload } = await import("@/app/(site)/admin/products/upload-action");
 const { createItemAction, updateItemAction, recordMovementAction, archiveItemAction } = await import("@/app/(site)/admin/inventory/actions");
-const { createItem, getItem } = await import("@/lib/services/inventory");
+const { createItem, getItem, listItems } = await import("@/lib/services/inventory");
 const { itemInputSchema } = await import("@/lib/validation/inventory");
 const { createUser } = await import("@/lib/services/users");
 const { createCategory, createProduct, listCategories, listMenu } = await import("@/lib/services/catalog");
@@ -120,6 +120,15 @@ describe("admin actions authorization", () => {
     session.current = { user: { id: ids.manager } };
     expect(await recordMovementAction(ids.item, { kind: "restock", amount: "500", note: "" })).toEqual({ ok: true, qtyAfter: 2500 });
     expect(updateTag).toHaveBeenCalledWith("menu");
+  });
+
+  it("creates an item with a blank opening amount at 0", async () => {
+    session.current = { user: { id: ids.manager } };
+    await expect(
+      createItemAction({ attempt: 0 }, form({ name: "Sugar", unit: "g", lowStockThreshold: "100", openingQty: "" })),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    const sugar = (await listItems(db)).find((i) => i.name === "Sugar");
+    expect(sugar?.qtyOnHand).toBe(0);
   });
 
   it("maps over-waste to the amount field and leaves stock alone", async () => {

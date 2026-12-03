@@ -104,9 +104,10 @@ export async function archiveItem(db: Db, id: string): Promise<void> {
 
 /**
  * Replaces the product's recipe. Locks the referenced item rows (in id order) so an item can't be
- * archived while a recipe that uses it is being saved.
+ * archived while a recipe that uses it is being saved. Takes a transaction so the lock, the delete
+ * and the insert are always one atomic step.
  */
-export async function setProductRecipe(db: Db | DbTx, productId: string, recipe: RecipeLine[]): Promise<void> {
+export async function setProductRecipe(db: DbTx, productId: string, recipe: RecipeLine[]): Promise<void> {
   if (recipe.length > 0) {
     const ids = [...new Set(recipe.map((l) => l.itemId))];
     const found = await db
@@ -179,7 +180,11 @@ export async function recordMovement(
  * locks the item rows in id order, and refuses with OUT_OF_STOCK naming the first short line.
  * Lines whose product has no recipe are ignored.
  * Callers (M4 placeOrder, M5 cancelOrder) must lock or status-gate the order row first. The unique
- * indexes on stock_movements (order_id, item_id) per reason are only the backstop.
+ * indexes on stock_movements (order_id, item_id) per reason are only the backstop: a violation
+ * surfaces as a raw DB error, not a ServiceError.
+ * Callers must call `updateTag("menu")` after their transaction commits, so the cached menu shows
+ * new sell-outs. If a caller locks `products` rows, it must do so before calling this hook
+ * (lock order: products, then inventory items in id order).
  */
 export async function deductStockForOrder(
   tx: DbTx,
@@ -250,7 +255,11 @@ export async function deductStockForOrder(
 /**
  * Puts an order's deducted stock back. Does nothing if the order was already restored.
  * Callers (M4 placeOrder, M5 cancelOrder) must lock or status-gate the order row first. The unique
- * indexes on stock_movements (order_id, item_id) per reason are only the backstop.
+ * indexes on stock_movements (order_id, item_id) per reason are only the backstop: a violation
+ * surfaces as a raw DB error, not a ServiceError.
+ * Callers must call `updateTag("menu")` after their transaction commits, so the cached menu shows
+ * restored stock. If a caller locks `products` rows, it must do so before calling this hook
+ * (lock order: products, then inventory items in id order).
  */
 export async function restoreStockForOrder(tx: DbTx, orderId: string, byUserId: string | null): Promise<void> {
   const existing = await tx
@@ -354,4 +363,10 @@ export async function listRecipeUses(db: Db | DbTx, itemId: string): Promise<{ i
 export async function countItemsNeedingRestock(db: Db): Promise<number> {
   const rows = await listItems(db);
   return rows.filter((r) => needsRestock(r.status)).length;
+}
+
+/** Item count and restock count for the admin overview, from one read. */
+export async function getStockSummary(db: Db): Promise<{ total: number; needRestock: number }> {
+  const rows = await listItems(db);
+  return { total: rows.length, needRestock: rows.filter((r) => needsRestock(r.status)).length };
 }

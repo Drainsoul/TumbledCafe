@@ -85,7 +85,7 @@ describe("stock-based availability", () => {
     const milk = await item("Milk", 1000);
     const beans = await item("Beans", 10, "g");
     await createProduct(db, form("Plenty", { recipe: [line(milk.id, "100")] }));
-    const short = await createProduct(db, form("Short", { recipe: [line(milk.id, "100"), line(beans.id, "18")] }));
+    await createProduct(db, form("Short", { recipe: [line(milk.id, "100"), line(beans.id, "18")] }));
     const off = await createProduct(db, form("Off", { recipe: [line(milk.id, "100")] }));
     await setProductAvailability(db, off.id, false);
     await createProduct(db, form("Untracked"));
@@ -98,7 +98,6 @@ describe("stock-based availability", () => {
     await recordMovement(db, beans.id, { kind: "restock", amount: 100, note: null }, null);
     expect((await menuProduct("Short")).isAvailable).toBe(true);
     expect((await menuProduct("Off")).isAvailable).toBe(false);
-    expect(short.id).toBeTruthy();
   });
 
   it("an untracked product stays available with an empty storeroom", async () => {

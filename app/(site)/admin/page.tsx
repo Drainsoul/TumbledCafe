@@ -6,7 +6,7 @@ import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireRolePage } from "@/lib/auth/guards";
 import { MANAGEMENT_ROLES, hasRole, type Role } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
-import { countItemsNeedingRestock } from "@/lib/services/inventory";
+import { getStockSummary } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -33,7 +33,7 @@ export default function AdminPage() {
 async function AdminAreas() {
   const user = await requireRolePage(MANAGEMENT_ROLES, "/admin");
   const areas = AREAS.filter((a) => hasRole(user.role, a.roles));
-  const needRestock = await countItemsNeedingRestock(getDb());
+  const stock = await getStockSummary(getDb());
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
       {areas.map(({ title, body, icon: Icon, arrives, href }) => (
@@ -49,7 +49,7 @@ async function AdminAreas() {
             )}
           </h2>
           <p className="text-sm text-muted-foreground">{body}</p>
-          {title === "Inventory" && <RestockNote count={needRestock} />}
+          {title === "Inventory" && <RestockNote total={stock.total} count={stock.needRestock} />}
           {arrives && <p className="text-xs font-bold text-muted-foreground">Being built: arrives in {arrives}.</p>}
         </li>
       ))}
@@ -57,7 +57,8 @@ async function AdminAreas() {
   );
 }
 
-function RestockNote({ count }: { count: number }) {
+function RestockNote({ total, count }: { total: number; count: number }) {
+  if (total === 0) return <p className="text-sm font-bold text-muted-foreground">No items yet.</p>;
   if (count === 0) {
     return (
       <p className="flex items-center gap-1.5 text-sm font-bold text-success">

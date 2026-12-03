@@ -1,6 +1,6 @@
 import "./env";
 import { count, eq } from "drizzle-orm";
-import { getDb } from "../lib/db";
+import { getDb, type Db } from "../lib/db";
 import { inventoryItems, productIngredients, products } from "../lib/db/schema";
 import type { Role } from "../lib/auth/roles";
 import { createUser, findUserByEmail } from "../lib/services/users";
@@ -43,9 +43,8 @@ async function main() {
     for (const [index, section] of SAMPLE_MENU.entries()) {
       const category = await createCategory(db, { name: section.category, sortOrder: index });
       for (const product of section.products) {
-        const { recipe, ...fields } = product; // recipes are linked below, once the inventory exists
-        void recipe;
-        await createProduct(db, productInputSchema.parse({ ...fields, categoryId: category.id, imageKey: null, isAvailable: true }));
+        // The schema drops the sample's own `recipe` key; recipes are linked below, once the inventory exists.
+        await createProduct(db, productInputSchema.parse({ ...product, categoryId: category.id, imageKey: null, isAvailable: true }));
       }
     }
     console.log(`sample menu added (${SAMPLE_MENU.reduce((n, s) => n + s.products.length, 0)} products)`);
@@ -56,11 +55,16 @@ async function main() {
   if (itemCount === 0) {
     for (const item of SAMPLE_INVENTORY) await createItem(db, item, null);
     console.log(`sample inventory added (${SAMPLE_INVENTORY.length} items)`);
+    await linkSampleRecipes(db);
   } else {
-    console.log("inventory exists, sample inventory skipped");
+    console.log("inventory exists, sample inventory and recipes skipped");
   }
+  console.log("Seed complete.");
+  process.exit(0);
+}
 
-  // Link sample products to their ingredients, only where a product has no recipe yet.
+/** Runs only right after the sample inventory is added, so a recipe a manager cleared never comes back. */
+async function linkSampleRecipes(db: Db) {
   const itemIds = new Map((await listItems(db)).map((item) => [item.name, item.id]));
   let linked = 0;
   for (const product of SAMPLE_MENU.flatMap((section) => section.products)) {
@@ -68,17 +72,16 @@ async function main() {
     if (!row) continue;
     const [{ lines }] = await db.select({ lines: count() }).from(productIngredients).where(eq(productIngredients.productId, row.id));
     if (lines > 0) continue;
-    const recipe = product.recipe.map(({ item, qty }) => {
-      const itemId = itemIds.get(item);
-      if (!itemId) throw new Error(`Sample recipe for ${product.name} needs the inventory item "${item}".`);
-      return { itemId, qtyPerUnit: qty };
-    });
-    await setProductRecipe(db, row.id, recipe);
+    const missing = product.recipe.find(({ item }) => !itemIds.has(item));
+    if (missing) {
+      console.warn(`skipped  recipe for ${product.name}: no inventory item named "${missing.item}"`);
+      continue;
+    }
+    const recipe = product.recipe.map(({ item, qty }) => ({ itemId: itemIds.get(item)!, qtyPerUnit: qty }));
+    await db.transaction((tx) => setProductRecipe(tx, row.id, recipe));
     linked++;
   }
   console.log(`sample recipes linked (${linked} products)`);
-  console.log("Seed complete.");
-  process.exit(0);
 }
 
 main().catch((error) => {

@@ -6,6 +6,7 @@ import { archiveProduct, createCategory, createProduct } from "@/lib/services/ca
 import {
   archiveItem,
   countItemsNeedingRestock,
+  getStockSummary,
   createItem,
   getItem,
   listItems,
@@ -126,6 +127,7 @@ describe("inventory service", () => {
       ["Ice", "out", 0],
     ]);
     expect(await countItemsNeedingRestock(db)).toBe(2);
+    expect(await getStockSummary(db)).toEqual({ total: 3, needRestock: 2 });
   });
 
   it("refuses to archive an item a live product uses, then allows it once the product is archived", async () => {

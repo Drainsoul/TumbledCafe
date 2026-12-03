@@ -80,8 +80,8 @@ export const SAMPLE_MENU: { category: string; products: SampleProduct[] }[] = [
         name: "Tapa Rice Bowl",
         price: "265",
         description: "Cured beef tapa, garlic rice and a fried egg.",
-        
-        recipe: [{ item: "Beef tapa", qty: 120 }, { item: "Rice", qty: 200 }, { item: "Egg", qty: 1 }], optionGroups: [
+        recipe: [{ item: "Beef tapa", qty: 120 }, { item: "Rice", qty: 200 }, { item: "Egg", qty: 1 }],
+        optionGroups: [
           {
             name: "Egg",
             minSelect: 1,
