@@ -17,6 +17,8 @@ export type ProductFormState = {
   fieldErrors?: Partial<Record<ProductField, string>>;
   /** Problems with option groups, by group index. */
   groupErrors?: Record<number, string[]>;
+  /** Problems with the recipe lines (only set when the form sent a recipe). */
+  recipeErrors?: string[];
   attempt: number;
 };
 
@@ -44,6 +46,15 @@ export async function saveProductAction(prev: ProductFormState, formData: FormDa
     return { message: "The option groups couldn't be read. Reload the page and try again.", attempt };
   }
 
+  let recipe: unknown;
+  if (formData.has("recipe")) {
+    try {
+      recipe = JSON.parse(String(formData.get("recipe")));
+    } catch {
+      return { message: "The recipe couldn't be read. Reload the page and try again.", attempt };
+    }
+  }
+
   const imageKey = String(formData.get("imageKey") ?? "");
   const parsed = productInputSchema.safeParse({
     categoryId: formData.get("categoryId") ?? "",
@@ -53,22 +64,26 @@ export async function saveProductAction(prev: ProductFormState, formData: FormDa
     isAvailable: formData.get("isAvailable") === "on",
     imageKey: imageKey === "" ? null : imageKey,
     optionGroups,
+    recipe,
   });
 
   if (!parsed.success) {
     const fieldErrors: Partial<Record<ProductField, string>> = {};
     const groupErrors: Record<number, string[]> = {};
+    const recipeErrors: string[] = [];
     for (const issue of parsed.error.issues) {
       const [first, index] = issue.path;
       if (first === "optionGroups" && typeof index === "number") {
         (groupErrors[index] ??= []).push(issue.message);
       } else if (first === "optionGroups") {
         (groupErrors[-1] ??= []).push(issue.message);
+      } else if (first === "recipe") {
+        if (!recipeErrors.includes(issue.message)) recipeErrors.push(issue.message);
       } else if (typeof first === "string" && TOP_FIELDS.has(first)) {
         fieldErrors[first as ProductField] ??= issue.message;
       }
     }
-    return { message: "Please fix the problems marked below.", fieldErrors, groupErrors, attempt };
+    return { message: "Please fix the problems marked below.", fieldErrors, groupErrors, ...(recipeErrors.length > 0 ? { recipeErrors } : {}), attempt };
   }
 
   const id = formData.get("id");
