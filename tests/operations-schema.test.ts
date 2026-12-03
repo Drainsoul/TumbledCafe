@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
-import { notifications, orders, walletPayCodes, walletTransactions } from "@/lib/db/schema";
+import { notifications, orders, walletPayCodes, walletTransactions, type NotificationKind } from "@/lib/db/schema";
 import { createUser } from "@/lib/services/users";
 import { createTestDb, violatedConstraint } from "./helpers/db";
 
@@ -57,7 +57,7 @@ describe("operations constraints", () => {
 
   it("refuses an unknown notification kind", async () => {
     expect(
-      await violatedConstraint(db.insert(notifications).values({ userId, orderId, kind: "other", title: "t", body: "b" })),
+      await violatedConstraint(db.insert(notifications).values({ userId, orderId, kind: "other" as NotificationKind, title: "t", body: "b" })),
     ).toBe("notifications_kind_valid");
   });
 });
