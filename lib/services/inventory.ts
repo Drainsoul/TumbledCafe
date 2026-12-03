@@ -172,6 +172,115 @@ export async function recordMovement(
   });
 }
 
+// --- Order hooks (called by M4 placeOrder and M5 cancelOrder inside their transaction) ----------
+
+/**
+ * Takes the ingredients for an order's lines out of stock. Sums the need per item across all lines,
+ * locks the item rows in id order, and refuses with OUT_OF_STOCK naming the first short line.
+ * Lines whose product has no recipe are ignored.
+ */
+export async function deductStockForOrder(
+  tx: DbTx,
+  orderId: string,
+  lines: { productId: string; quantity: number }[],
+  byUserId: string | null,
+): Promise<void> {
+  const productIds = [...new Set(lines.map((l) => l.productId))];
+  if (productIds.length === 0) return;
+  const recipe = await tx
+    .select({
+      productId: productIngredients.productId,
+      itemId: productIngredients.itemId,
+      qtyPerUnit: productIngredients.qtyPerUnit,
+    })
+    .from(productIngredients)
+    .where(inArray(productIngredients.productId, productIds));
+  if (recipe.length === 0) return;
+
+  const recipeByProduct = new Map<string, { itemId: string; qtyPerUnit: number }[]>();
+  for (const r of recipe) {
+    const list = recipeByProduct.get(r.productId) ?? [];
+    list.push(r);
+    recipeByProduct.set(r.productId, list);
+  }
+
+  const need = new Map<string, number>();
+  for (const l of lines) {
+    for (const r of recipeByProduct.get(l.productId) ?? []) {
+      need.set(r.itemId, (need.get(r.itemId) ?? 0) + r.qtyPerUnit * l.quantity);
+    }
+  }
+
+  const locked = await tx
+    .select({ id: inventoryItems.id, qtyOnHand: inventoryItems.qtyOnHand })
+    .from(inventoryItems)
+    .where(inArray(inventoryItems.id, [...need.keys()]))
+    .orderBy(asc(inventoryItems.id))
+    .for("update");
+  const onHand = new Map(locked.map((i) => [i.id, i.qtyOnHand]));
+  const isShort = (itemId: string) => (onHand.get(itemId) ?? 0) < (need.get(itemId) ?? 0);
+
+  for (const l of lines) {
+    if ((recipeByProduct.get(l.productId) ?? []).some((r) => isShort(r.itemId))) {
+      const [product] = await tx.select({ name: products.name }).from(products).where(eq(products.id, l.productId));
+      throw new ServiceError("OUT_OF_STOCK", `${product?.name ?? "That item"} is sold out right now.`);
+    }
+  }
+
+  for (const item of locked) {
+    const amount = need.get(item.id)!;
+    const qtyAfter = item.qtyOnHand - amount;
+    await tx
+      .update(inventoryItems)
+      .set({ qtyOnHand: qtyAfter, updatedAt: new Date() })
+      .where(eq(inventoryItems.id, item.id));
+    await tx.insert(stockMovements).values({
+      itemId: item.id,
+      delta: -amount,
+      reason: "order",
+      qtyAfter,
+      orderId,
+      createdBy: byUserId,
+    });
+  }
+}
+
+/** Puts an order's deducted stock back. Does nothing if the order was already restored. */
+export async function restoreStockForOrder(tx: DbTx, orderId: string, byUserId: string | null): Promise<void> {
+  const existing = await tx
+    .select({ reason: stockMovements.reason, itemId: stockMovements.itemId, delta: stockMovements.delta })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.orderId, orderId), inArray(stockMovements.reason, ["order", "cancel"])));
+  if (existing.some((m) => m.reason === "cancel")) return;
+
+  const back = new Map<string, number>();
+  for (const m of existing) back.set(m.itemId, (back.get(m.itemId) ?? 0) - m.delta);
+  if (back.size === 0) return;
+
+  const locked = await tx
+    .select({ id: inventoryItems.id, qtyOnHand: inventoryItems.qtyOnHand })
+    .from(inventoryItems)
+    .where(inArray(inventoryItems.id, [...back.keys()]))
+    .orderBy(asc(inventoryItems.id))
+    .for("update");
+  for (const item of locked) {
+    const amount = back.get(item.id)!;
+    const qtyAfter = item.qtyOnHand + amount;
+    await tx
+      .update(inventoryItems)
+      .set({ qtyOnHand: qtyAfter, updatedAt: new Date() })
+      .where(eq(inventoryItems.id, item.id));
+    await tx.insert(stockMovements).values({
+      itemId: item.id,
+      delta: amount,
+      reason: "cancel",
+      qtyAfter,
+      orderId,
+      createdBy: byUserId,
+    });
+  }
+}
+
 // --- Reads --------------------------------------------------------------------------------------
 
 export async function listItems(db: Db): Promise<InventoryRow[]> {
