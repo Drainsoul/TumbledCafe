@@ -73,6 +73,20 @@ Managers keep a storeroom in **Admin → Inventory**.
 - Restock, count and waste are recorded with who did it and why. Items at or below their low-stock level show in Admin.
 - `npm run db:seed` also adds a sample storeroom and recipes for the sample menu.
 
+### Ordering
+The bag drawer's **Checkout** button opens `/checkout`. Prices and totals always come from the server.
+
+| Who | How | Pays with |
+|---|---|---|
+| Signed-in | Delivery (address and phone, ₱49 fee), as soon as possible while the store is open | Wallet |
+| Signed-in | Pickup at a time slot, today or tomorrow | Wallet |
+| Signed-in or guest | In-store, after scanning a table's QR code: brought to the table or picked up at the counter | Wallet (accounts) or cash at the counter (guests) |
+
+- Store settings live in the `store_settings` table. Defaults: open 7:00 AM to 9:00 PM daily (Asia/Manila), 15-minute pickup slots starting 30 minutes from now, at most 10 orders per slot, ₱49 delivery fee. Editing them in Admin arrives in M7.
+- `npm run db:seed` creates tables 1 to 8 and prints each table's link (`/t/<token>`). Open one to order as that table. A table session lasts 3 hours on that device.
+- Guests get a private tracking link (`/track/<token>`). Signed-in people see their orders under **Orders**. A table can have at most 3 unpaid guest orders waiting.
+- Placing an order re-prices every line, checks the slot and the stock, charges the wallet and deducts stock in one database transaction. A double-clicked or retried submit returns the same order instead of charging twice.
+
 ## Scripts
 | Command | What it does |
 |---|---|
@@ -83,7 +97,7 @@ Managers keep a storeroom in **Admin → Inventory**.
 | `npm test` | Unit and database tests (Vitest + in-memory PGlite, no accounts needed) |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
-| `npm run db:seed` | Create the demo accounts, sample menu, storeroom and recipes |
+| `npm run db:seed` | Create the demo accounts, sample menu, storeroom, recipes, store settings and tables (prints the table QR links) |
 | `npm run db:studio` | Browse the database with Drizzle Studio |
 
 ## Roles
