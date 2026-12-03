@@ -22,6 +22,7 @@ export const POS_MESSAGES = {
   badCode: "That code didn't work. Ask the customer to read it again, or to make a new one.",
   locked: "Too many wrong codes. Wait a few minutes, or take cash.",
   shortWallet: "Not enough in the customer's wallet. Take cash instead.",
+  changedAfterSale: (code: string) => `This sale already went through as ${code}. Start a new sale for anything you added.`,
 } as const;
 
 const fail = (problem: CheckoutProblem, quote?: Quote): PosResult => ({ ok: false, problems: [problem], ...(quote ? { quote } : {}) });
@@ -36,11 +37,17 @@ async function success(db: Db | DbTx, order: Order, notified: boolean): Promise<
   return { ok: true, order: { id: order.id, code: order.code }, change: changeOf(order, notified), paidBy };
 }
 
-/** An earlier POS submit with the same request id: only the cashier who rang it up gets it back. */
-async function findPosReplay(db: Db, clientRequestId: string, cashier: Staff): Promise<PosResult | null> {
-  const [row] = await db.select().from(orders).where(eq(orders.clientRequestId, clientRequestId)).limit(1);
+/**
+ * An earlier POS submit with the same request id: only the cashier who rang it up gets it back, and
+ * only for the same total. If the ticket changed after a lost response, say the first sale went
+ * through rather than pretend the bigger ticket was charged.
+ */
+async function findPosReplay(db: Db, input: Pick<PosInput, "clientRequestId" | "expectedTotalCents">, cashier: Staff): Promise<PosResult | null> {
+  const [row] = await db.select().from(orders).where(eq(orders.clientRequestId, input.clientRequestId)).limit(1);
   if (!row) return null;
-  return row.placedById === cashier.id ? success(db, row, false) : fail({ message: POS_MESSAGES.replay });
+  if (row.placedById !== cashier.id) return fail({ message: POS_MESSAGES.replay });
+  if (row.totalCents !== input.expectedTotalCents) return fail({ message: POS_MESSAGES.changedAfterSale(row.code) });
+  return success(db, row, false);
 }
 
 /**
@@ -55,7 +62,7 @@ export async function placePosOrder(
   now: Date,
   deps: { newOrderCode?: () => string } = {},
 ): Promise<PosResult> {
-  const replay = await findPosReplay(db, input.clientRequestId, cashier);
+  const replay = await findPosReplay(db, input, cashier);
   if (replay) return replay;
 
   let tableId: string | null = null;
@@ -68,12 +75,16 @@ export async function placePosOrder(
     tableId = table.id;
   }
 
+  const settings = await getStoreSettings(db);
   const wallet = input.payment === "wallet";
   const attempt = wallet ? await beginPayCodeAttempt(db, cashier.id, now) : null;
-  if (attempt?.locked) return fail({ field: "payCode", message: POS_MESSAGES.locked });
+  if (attempt?.locked) {
+    // The count is taken, so the limit still holds; a refused attempt looked nothing up, so it isn't a failure.
+    await clearPayCodeAttempt(db, attempt.attemptId);
+    return fail({ field: "payCode", message: POS_MESSAGES.locked });
+  }
   let wrongCode = false;
 
-  const settings = await getStoreSettings(db);
   try {
     return await db.transaction(async (tx): Promise<PosResult> => {
       let payer: { codeId: string; userId: string } | null = null;
@@ -147,7 +158,7 @@ export async function placePosOrder(
     if (error instanceof ServiceError && error.code === "OUT_OF_STOCK") return fail({ message: error.message });
     // A double-tapped Charge with the same request id: hand back the order the first tap made.
     if (violatedConstraintName(error) === "orders_client_request_unique") {
-      const winner = await findPosReplay(db, input.clientRequestId, cashier);
+      const winner = await findPosReplay(db, input, cashier);
       if (winner) return winner;
     }
     throw error;

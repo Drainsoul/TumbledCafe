@@ -160,6 +160,29 @@ describe("POS wallet", () => {
   });
 });
 
+describe("POS review fixes", () => {
+  it("doesn't extend a lockout: a locked attempt records no new failure", async () => {
+    for (let i = 0; i < 5; i++) await placePosOrder(db, input({ payment: "wallet", payCode: "000000" }), cafe.cashier, NINE_AM);
+    expect(await failures()).toBe(5);
+    const { code } = await createPayCode(db, cafe.cara.id, NINE_AM);
+    await placePosOrder(db, input({ payment: "wallet", payCode: code }), cafe.cashier, NINE_AM);
+    await placePosOrder(db, input({ payment: "wallet", payCode: code }), cafe.cashier, NINE_AM);
+    expect(await failures()).toBe(5);
+  });
+
+  it("won't hand back an earlier sale for a ticket that changed since", async () => {
+    const first = input();
+    const result = await placePosOrder(db, first, cafe.cashier, NINE_AM);
+    if (!result.ok) throw new Error("first sale failed");
+    const changed = { ...first, lines: cafe.line(2), expectedTotalCents: 2 * ENSAYMADA_CENTS };
+    expect(await placePosOrder(db, changed, cafe.cashier, NINE_AM)).toEqual({
+      ok: false,
+      problems: [{ message: `This sale already went through as ${result.order.code}. Start a new sale for anything you added.` }],
+    });
+    expect(await db.select().from(orders)).toHaveLength(1);
+  });
+});
+
 describe("posInputSchema", () => {
   it("asks for what each payment needs", () => {
     expect(issues({ name: "" })).toEqual([{ path: "name", message: "Enter a name for the call-out." }]);
