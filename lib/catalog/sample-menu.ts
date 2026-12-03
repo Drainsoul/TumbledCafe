@@ -96,3 +96,13 @@ export const SAMPLE_MENU: { category: string; products: SampleProduct[] }[] = [
     ],
   },
 ];
+
+/**
+ * A sample product as product-form input for `productInputSchema`. Its recipe is left out: recipes
+ * name inventory items, so the seed links them once the inventory exists.
+ */
+export function sampleProductInput(product: SampleProduct, categoryId: string): ProductFormValues {
+  const { recipe: _byItemName, ...fields } = product;
+  void _byItemName;
+  return { ...fields, categoryId, imageKey: null, isAvailable: true, recipe: [] };
+}

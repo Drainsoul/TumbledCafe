@@ -8,7 +8,7 @@ import { createCategory, createProduct, listCategories } from "../lib/services/c
 import { slugify } from "../lib/catalog/slug";
 import { SAMPLE_INVENTORY } from "../lib/inventory/sample-inventory";
 import { createItem, listItems, setProductRecipe } from "../lib/services/inventory";
-import { SAMPLE_MENU } from "../lib/catalog/sample-menu";
+import { SAMPLE_MENU, sampleProductInput } from "../lib/catalog/sample-menu";
 import { productInputSchema } from "../lib/validation/catalog";
 import { ensureSeedTables, ensureStoreSettings, listActiveTables } from "../lib/services/store";
 
@@ -44,8 +44,8 @@ async function main() {
     for (const [index, section] of SAMPLE_MENU.entries()) {
       const category = await createCategory(db, { name: section.category, sortOrder: index });
       for (const product of section.products) {
-        // The schema drops the sample's own `recipe` key; recipes are linked below, once the inventory exists.
-        await createProduct(db, productInputSchema.parse({ ...product, categoryId: category.id, imageKey: null, isAvailable: true }));
+        // Recipes are linked below, once the inventory exists.
+        await createProduct(db, productInputSchema.parse(sampleProductInput(product, category.id)));
       }
     }
     console.log(`sample menu added (${SAMPLE_MENU.reduce((n, s) => n + s.products.length, 0)} products)`);
