@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/categories", label: "Categories" },
+  { href: "/admin/inventory", label: "Inventory" },
 ];
 
 /** Tabs across the admin area. Links render at once; the active tab streams in (usePathname needs <Suspense>). */

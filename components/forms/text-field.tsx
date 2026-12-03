@@ -4,6 +4,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert, Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 type TextFieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   /** A readable base for the element ids; a per-instance suffix keeps them unique when Next keeps an earlier page mounted. */
@@ -20,6 +21,8 @@ type TextFieldProps = Omit<ComponentProps<"input">, "id" | "name"> & {
   revealable?: boolean;
   /** Shows an asterisk after the label of a required field (explain it once above the form). */
   markRequired?: boolean;
+  /** Short text shown inside the end of the input, like a unit ("ml"). Read out with the field's description. */
+  suffix?: string;
 };
 
 export function TextField({
@@ -31,14 +34,17 @@ export function TextField({
   serverError,
   revealable,
   markRequired,
+  suffix,
   type = "text",
+  className,
   ...inputProps
 }: TextFieldProps) {
   const [revealed, setRevealed] = useState(false);
   const id = `${baseId}${useId()}`;
   const hintId = hint ? `${id}-hint` : undefined;
   const serverErrorId = serverError ? `${id}-server-error` : undefined;
-  const describedBy = [hintId, serverErrorId].filter(Boolean).join(" ") || undefined;
+  const suffixId = suffix ? `${id}-suffix` : undefined;
+  const describedBy = [hintId, suffixId, serverErrorId].filter(Boolean).join(" ") || undefined;
 
   const input = (
     <Input
@@ -48,7 +54,7 @@ export function TextField({
       aria-describedby={describedBy}
       aria-invalid={serverError ? true : undefined}
       data-error={`${id}-error`}
-      className={revealable ? "pr-14" : undefined}
+      className={cn((revealable || suffix) && "pr-14", className)}
       {...inputProps}
     />
   );
@@ -80,6 +86,16 @@ export function TextField({
           >
             {revealed ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
           </button>
+        </div>
+      ) : suffix ? (
+        <div className="relative">
+          {input}
+          <span
+            id={suffixId}
+            className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-5 text-base font-semibold text-muted-foreground"
+          >
+            {suffix}
+          </span>
         </div>
       ) : (
         input

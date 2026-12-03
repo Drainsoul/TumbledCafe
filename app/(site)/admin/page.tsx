@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Boxes, Coffee, LayoutList, QrCode, Settings, Users, Wallet } from "lucide-react";
+import { Boxes, CircleCheck, Coffee, LayoutList, QrCode, Settings, TriangleAlert, Users, Wallet } from "lucide-react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireRolePage } from "@/lib/auth/guards";
 import { MANAGEMENT_ROLES, hasRole, type Role } from "@/lib/auth/roles";
+import { getDb } from "@/lib/db";
+import { countItemsNeedingRestock } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Admin" };
 
 const AREAS: { title: string; body: string; roles: readonly Role[]; icon: typeof Coffee; arrives?: string; href?: string }[] = [
   { title: "Products", body: "Menu items, options, photos and what's sold out.", roles: MANAGEMENT_ROLES, icon: Coffee, href: "/admin/products" },
   { title: "Categories", body: "Menu sections and their order.", roles: MANAGEMENT_ROLES, icon: LayoutList, href: "/admin/categories" },
-  { title: "Inventory", body: "Stock, recipes, restocks and low-stock alerts.", roles: MANAGEMENT_ROLES, icon: Boxes, arrives: "M3" },
+  { title: "Inventory", body: "Stock, recipes, restocks and low-stock alerts.", roles: MANAGEMENT_ROLES, icon: Boxes, href: "/admin/inventory" },
   { title: "Staff", body: "Accounts, roles and shifts.", roles: MANAGEMENT_ROLES, icon: Users, arrives: "M7" },
   { title: "Tables & QR codes", body: "Table numbers and printable QR codes.", roles: MANAGEMENT_ROLES, icon: QrCode, arrives: "M7" },
   { title: "Store settings", body: "Hours, pickup slots and the delivery fee.", roles: MANAGEMENT_ROLES, icon: Settings, arrives: "M7" },
@@ -31,6 +33,7 @@ export default function AdminPage() {
 async function AdminAreas() {
   const user = await requireRolePage(MANAGEMENT_ROLES, "/admin");
   const areas = AREAS.filter((a) => hasRole(user.role, a.roles));
+  const needRestock = await countItemsNeedingRestock(getDb());
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
       {areas.map(({ title, body, icon: Icon, arrives, href }) => (
@@ -46,9 +49,27 @@ async function AdminAreas() {
             )}
           </h2>
           <p className="text-sm text-muted-foreground">{body}</p>
+          {title === "Inventory" && <RestockNote count={needRestock} />}
           {arrives && <p className="text-xs font-bold text-muted-foreground">Being built: arrives in {arrives}.</p>}
         </li>
       ))}
     </ul>
+  );
+}
+
+function RestockNote({ count }: { count: number }) {
+  if (count === 0) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm font-bold text-success">
+        <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+        Everything is stocked.
+      </p>
+    );
+  }
+  return (
+    <p className="flex items-center gap-1.5 self-start rounded-full bg-warning-soft px-3 py-1 text-sm font-bold text-warning">
+      <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+      {count === 1 ? "1 item needs restocking" : `${count} items need restocking`}
+    </p>
   );
 }
