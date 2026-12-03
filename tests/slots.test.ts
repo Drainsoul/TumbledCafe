@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DayHours } from "@/lib/db/schema";
-import { hoursLabel, isOfferedSlot, isOpenNow, pickupSlots, zonedDateTime, zonedParts, type SlotSettings } from "@/lib/slots";
+import { hoursLabel, isOfferedSlot, isOpenNow, pickupSlots, usualHoursLabel, zonedDateTime, zonedParts, type SlotSettings } from "@/lib/slots";
 
 const allWeek = (): DayHours[] => Array.from({ length: 7 }, () => ({ open: "07:00", close: "21:00" }));
 
@@ -102,5 +102,15 @@ describe("hours label", () => {
 
   it("points to tomorrow after closing", () => {
     expect(hoursLabel(settings(), at("2026-12-03T13:30:00Z"))).toBe("Closed now · Opens tomorrow at 7:00 AM");
+  });
+});
+
+describe("usual hours label", () => {
+  it("describes the hours without depending on the time of day", () => {
+    expect(usualHoursLabel(settings())).toBe("Hours 7:00 AM – 9:00 PM");
+    const hours = allWeek();
+    hours[0] = { open: "08:00", close: "18:00" };
+    expect(usualHoursLabel(settings({ hours }))).toBe("Open daily · see today's hours");
+    expect(usualHoursLabel(settings({ hours: Array.from({ length: 7 }, () => null) }))).toBe("Hours to be announced");
   });
 });

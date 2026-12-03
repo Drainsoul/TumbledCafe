@@ -131,3 +131,12 @@ export function hoursLabel(settings: SlotSettings, now: Date): string {
   return `Open today · ${formatClock(todayHours.open)} – ${formatClock(todayHours.close)}`;
 }
 
+
+/** A time-independent line about the hours, for server-rendered fallbacks: "Hours 7:00 AM – 9:00 PM". */
+export function usualHoursLabel(settings: Pick<SlotSettings, "hours">): string {
+  const days = settings.hours.map((h) => window(h ?? null));
+  const open = days.filter((d) => d != null);
+  if (!open.length) return "Hours to be announced";
+  const same = open.length === 7 && open.every((d) => d.open === open[0].open && d.close === open[0].close);
+  return same ? `Hours ${formatClock(open[0].open)} – ${formatClock(open[0].close)}` : "Open daily · see today's hours";
+}

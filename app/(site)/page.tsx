@@ -2,8 +2,9 @@ import { Suspense } from "react";
 import { Clock, Coffee } from "lucide-react";
 import { MenuBrowser } from "@/components/menu/menu-browser";
 import { OrderModeSwitch } from "@/components/site/order-mode-switch";
+import { StoreHoursLabel } from "@/components/site/store-hours-label";
 import { getMenu } from "@/lib/catalog/menu-cache";
-import { STORE } from "@/lib/store";
+import { getCachedStoreSettings } from "@/lib/store-settings-cache";
 
 export default function HomePage() {
   return (
@@ -15,7 +16,9 @@ export default function HomePage() {
         <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
           <p className="flex items-center gap-1.5 text-sm font-semibold">
             <Clock className="size-4" aria-hidden="true" />
-            {STORE.hoursLabel}
+            <Suspense fallback={<span>Today&apos;s hours</span>}>
+              <HeroHours />
+            </Suspense>
           </p>
           <h1 id="hero-title" className="font-heading text-[clamp(1.75rem,1rem+3vw,3.25rem)] leading-[1.1]">
             Toasty bakes, honest coffee.
@@ -43,6 +46,11 @@ export default function HomePage() {
       </section>
     </div>
   );
+}
+
+async function HeroHours() {
+  const { timezone, hours, slotMinutes, prepLeadMinutes, daysAhead, maxOrdersPerSlot, isAcceptingOrders } = await getCachedStoreSettings();
+  return <StoreHoursLabel settings={{ timezone, hours, slotMinutes, prepLeadMinutes, daysAhead, maxOrdersPerSlot, isAcceptingOrders }} />;
 }
 
 async function Menu() {

@@ -1,8 +1,7 @@
-/** Store details shown across the site. Moves to the store_settings table in M7. */
+/** Fixed store details. Hours, slots and fees live in the store_settings table (lib/services/store.ts). */
 export const STORE = {
   name: "Tumbled Cafe",
   timeZone: "Asia/Manila",
-  hoursLabel: "Open today · 7:00 AM – 9:00 PM",
 } as const;
 
 export const ORDER_MODES = [
