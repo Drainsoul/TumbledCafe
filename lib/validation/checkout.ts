@@ -5,7 +5,7 @@ export const FULFILLMENTS = ["delivery", "scheduled_pickup", "table", "counter"]
 export const MAX_ORDER_LINES = 30;
 
 /** Trimmed text; blank becomes undefined so optional fields stay optional. */
-const optionalText = (max: number, message: string, min = 0, minMessage = message) =>
+export const optionalText = (max: number, message: string, min = 0, minMessage = message) =>
   z
     .string()
     .optional()

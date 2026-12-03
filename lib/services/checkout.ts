@@ -27,7 +27,7 @@ export type CheckoutProblem = {
   lineKey?: string;
   /** For "Choose again": opens the product dialog on the menu. */
   productSlug?: string;
-  field?: "deliveryAddress" | "contactPhone" | "pickupSlotAt" | "guestName" | "fulfillment";
+  field?: "deliveryAddress" | "contactPhone" | "pickupSlotAt" | "guestName" | "fulfillment" | "payCode";
   message: string;
 };
 
@@ -190,7 +190,7 @@ async function openGuestOrdersAtTable(tx: DbTx, tableId: string): Promise<number
 }
 
 /** Insert the order row in a savepoint, so a clash on the short code can retry without aborting the order. */
-async function insertOrderRow(tx: DbTx, values: Omit<typeof orders.$inferInsert, "code">, nextCode: () => string) {
+export async function insertOrderRow(tx: DbTx, values: Omit<typeof orders.$inferInsert, "code">, nextCode: () => string) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = nextCode();
     try {
