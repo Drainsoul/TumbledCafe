@@ -13,13 +13,11 @@ import { Label } from "@/components/ui/label";
 import { ModalDialog } from "@/components/ui/modal-dialog";
 import { archiveItemAction, createItemAction, updateItemAction, type ItemFormState } from "@/app/(site)/admin/inventory/actions";
 import type { StockUnit } from "@/lib/db/schema";
-import { UNIT_OPTIONS } from "@/lib/inventory/units";
+import { AMOUNT_PATTERN, UNIT_OPTIONS, unitSuffix } from "@/lib/inventory/units";
 import { cn } from "@/lib/utils";
 
 const initial: ItemFormState = { attempt: 0 };
-const AMOUNT_PATTERN = "\\s*[0-9][0-9,]*\\s*";
 const UNIT_HINT = "The unit can't change later.";
-const unitSuffix = (unit: StockUnit | "") => (unit === "pc" ? "pcs" : unit || undefined);
 
 /** Create or edit a storeroom item. The unit is chosen once, on create. */
 export function ItemForm({ item }: { item?: { id: string; name: string; unit: StockUnit; lowStockThreshold: number } }) {
@@ -44,7 +42,7 @@ export function ItemForm({ item }: { item?: { id: string; name: string; unit: St
     }
   }, [state, router]);
 
-  const suffix = unitSuffix(unit);
+  const suffix = unit ? unitSuffix(unit) : undefined;
   const unitError = state.fieldErrors?.unit;
 
   return (

@@ -9,7 +9,7 @@ import {
   type InventoryItem,
   type StockReason,
 } from "@/lib/db/schema";
-import { MAX_STOCK_QTY, stockStatus, type StockStatus } from "@/lib/inventory/stock";
+import { MAX_STOCK_QTY, needsRestock, stockStatus, type StockStatus } from "@/lib/inventory/stock";
 import { formatQty } from "@/lib/inventory/units";
 import type { ItemInput, ItemUpdate, MovementInput, RecipeLine } from "@/lib/validation/inventory";
 import { ServiceError, isUniqueViolation } from "./errors";
@@ -353,5 +353,5 @@ export async function listRecipeUses(db: Db | DbTx, itemId: string): Promise<{ i
 
 export async function countItemsNeedingRestock(db: Db): Promise<number> {
   const rows = await listItems(db);
-  return rows.filter((r) => r.status === "low" || r.status === "out").length;
+  return rows.filter((r) => needsRestock(r.status)).length;
 }

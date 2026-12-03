@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatQty, UNIT_OPTIONS } from "@/lib/inventory/units";
-import { isInStock, productStock, stockStatus } from "@/lib/inventory/stock";
+import { AMOUNT_PATTERN, formatQty, UNIT_OPTIONS, unitSuffix } from "@/lib/inventory/units";
+import { isInStock, needsRestock, productStock, stockStatus } from "@/lib/inventory/stock";
 
 describe("formatQty", () => {
   it("groups thousands and pluralises pieces", () => {
@@ -36,5 +36,32 @@ describe("productStock", () => {
     const ok = productStock([beans, { name: "Milk", qtyPerUnit: 200, qtyOnHand: 1000 }]);
     expect(ok).toEqual({ makeable: 5, shortItems: [] });
     expect(isInStock(ok)).toBe(true);
+  });
+});
+
+describe("unitSuffix", () => {
+  it("shows pieces as pcs and other units as they are", () => {
+    expect(unitSuffix("pc")).toBe("pcs");
+    expect(unitSuffix("g")).toBe("g");
+    expect(unitSuffix("ml")).toBe("ml");
+  });
+});
+
+describe("AMOUNT_PATTERN", () => {
+  const re = new RegExp(`^(?:${AMOUNT_PATTERN})$`);
+  it("accepts whole numbers with commas and rejects the rest", () => {
+    expect(re.test("1,250")).toBe(true);
+    expect(re.test(" 40 ")).toBe(true);
+    expect(re.test("1.5")).toBe(false);
+    expect(re.test("-3")).toBe(false);
+    expect(re.test("abc")).toBe(false);
+  });
+});
+
+describe("needsRestock", () => {
+  it("is true for low and out, false for ok", () => {
+    expect(needsRestock("ok")).toBe(false);
+    expect(needsRestock("low")).toBe(true);
+    expect(needsRestock("out")).toBe(true);
   });
 });

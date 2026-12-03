@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRight, ClipboardCheck, PackagePlus, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MovementKind } from "@/lib/inventory/display";
+import { needsRestock } from "@/lib/inventory/stock";
 import { formatQty } from "@/lib/inventory/units";
 import type { InventoryRow } from "@/lib/services/inventory";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,7 @@ export function InventoryList({ rows }: { rows: InventoryRow[] }) {
   const [active, setActive] = useState<{ id: string; kind: MovementKind } | null>(null);
   const activeItem = active ? (rows.find((r) => r.id === active.id) ?? null) : null;
 
-  const needing = rows.filter((r) => r.status !== "ok");
+  const needing = rows.filter((r) => needsRestock(r.status));
   const visible = filter === "all" ? rows : needing;
 
   if (rows.length === 0) {

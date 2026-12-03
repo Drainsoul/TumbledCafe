@@ -11,7 +11,7 @@ import { ModalDialog } from "@/components/ui/modal-dialog";
 import { recordMovementAction, type MovementResult } from "@/app/(site)/admin/inventory/actions";
 import type { StockUnit } from "@/lib/db/schema";
 import { movementTitle, movementToast, type MovementKind } from "@/lib/inventory/display";
-import { formatQty } from "@/lib/inventory/units";
+import { AMOUNT_PATTERN, formatQty, unitSuffix } from "@/lib/inventory/units";
 
 export type MovementTarget = { id: string; name: string; unit: StockUnit; qtyOnHand: number };
 
@@ -47,7 +47,7 @@ function MovementForm({ titleId, item, kind, onClose }: { titleId: string; item:
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ error: Extract<MovementResult, { ok: false }>; attempt: number }>();
   const copy = COPY[kind];
-  const unitText = item.unit === "pc" ? "pcs" : item.unit;
+  const unitText = unitSuffix(item.unit);
   const onHand = formatQty(item.qtyOnHand, item.unit);
 
   // A field error has no form-level alert to read, so move focus to the field it describes.
@@ -97,7 +97,7 @@ function MovementForm({ titleId, item, kind, onClose }: { titleId: string; item:
         autoComplete="off"
         enterKeyHint="done"
         required
-        pattern="\s*[0-9][0-9,]*\s*"
+        pattern={AMOUNT_PATTERN}
         autoFocus
         onChange={() => clearFieldError("amount")}
         errorText="Use a whole number, like 500."

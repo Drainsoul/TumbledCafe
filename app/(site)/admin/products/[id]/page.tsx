@@ -8,6 +8,7 @@ import { requireRolePage } from "@/lib/auth/guards";
 import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import { getProductForEdit, listCategories } from "@/lib/services/catalog";
+import { listItems } from "@/lib/services/inventory";
 
 export const metadata: Metadata = { title: "Edit product" };
 
@@ -26,7 +27,13 @@ async function EditProduct({ params }: { params: PageProps<"/admin/products/[id]
   await requireRolePage(MANAGEMENT_ROLES, `/admin/products/${id}`);
   if (!z.uuid().safeParse(id).success) notFound();
   const db = getDb();
-  const [product, categories] = await Promise.all([getProductForEdit(db, id), listCategories(db)]);
+  const [product, categories, items] = await Promise.all([getProductForEdit(db, id), listCategories(db), listItems(db)]);
   if (!product) notFound();
-  return <ProductForm product={product} categories={categories.map(({ id, name }) => ({ id, name }))} />;
+  return (
+    <ProductForm
+      product={product}
+      categories={categories.map(({ id, name }) => ({ id, name }))}
+      stockItems={items.map(({ id, name, unit }) => ({ id, name, unit }))}
+    />
+  );
 }

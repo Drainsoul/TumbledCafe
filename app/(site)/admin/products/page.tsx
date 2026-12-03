@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { CircleX, Pencil, Plus, TriangleAlert } from "lucide-react";
 import { AvailabilitySwitch } from "@/components/admin/availability-switch";
 import { ProductThumb } from "@/components/admin/product-thumb";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
@@ -55,6 +55,7 @@ async function ProductList() {
                 <div className="min-w-0 flex-[1_1_10rem]">
                   <p className="font-bold">{p.name}</p>
                   <p className="text-sm text-muted-foreground">{formatPesoShort(p.priceCents)}</p>
+                  <StockNote stock={p.stock} />
                 </div>
                 <AvailabilitySwitch id={p.id} name={p.name} isAvailable={p.isAvailable} />
                 <Link
@@ -71,4 +72,29 @@ async function ProductList() {
       ))}
     </div>
   );
+}
+
+const LOW_STOCK_NOTE_MAX = 5;
+
+/** A short stock note under the price, shown only when a recipe product is out or nearly out. */
+function StockNote({ stock }: { stock: { makeable: number | null; shortItems: string[] } }) {
+  const { makeable, shortItems } = stock;
+  if (makeable === null) return null;
+  if (makeable === 0) {
+    return (
+      <p className="mt-1 inline-flex items-start gap-1.5 text-sm font-bold text-destructive">
+        <CircleX className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Out of stock{shortItems.length > 0 ? `: ${shortItems.join(", ")}` : ""}</span>
+      </p>
+    );
+  }
+  if (makeable <= LOW_STOCK_NOTE_MAX) {
+    return (
+      <p className="mt-1 inline-flex items-start gap-1.5 text-sm font-bold text-warning">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Only {makeable} left</span>
+      </p>
+    );
+  }
+  return null;
 }

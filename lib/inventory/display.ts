@@ -1,5 +1,6 @@
 import type { StockReason, StockUnit } from "@/lib/db/schema";
 import type { InventoryRow } from "@/lib/services/inventory";
+import { needsRestock } from "./stock";
 import { formatQty } from "./units";
 
 /** The manager's stock actions, as `recordMovementAction` names them. */
@@ -33,7 +34,7 @@ export const REASON_LABELS: Record<StockReason, string> = {
 
 /** Items that are low or out, with the first `limit` of them for the banner. */
 export function restockSummary(rows: InventoryRow[], limit = 5): { count: number; shown: InventoryRow[] } {
-  const needing = rows.filter((r) => r.status !== "ok");
+  const needing = rows.filter((r) => needsRestock(r.status));
   return { count: needing.length, shown: needing.slice(0, limit) };
 }
 

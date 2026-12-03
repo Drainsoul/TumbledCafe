@@ -15,6 +15,7 @@ import { archiveProductAction, saveProductAction, type ProductFormState } from "
 import { cn } from "@/lib/utils";
 import type { ProductFormValues } from "@/lib/validation/catalog";
 import { ImageUploader } from "./image-uploader";
+import { RecipeEditor, fromRecipeRows, toRecipeRows, type RecipeItem, type RecipeRow } from "./recipe-editor";
 import { OptionGroupsEditor, fromEditorGroups, toEditorGroups, type EditorGroup } from "./option-groups-editor";
 
 const initial: ProductFormState = { attempt: 0 };
@@ -22,13 +23,15 @@ const initial: ProductFormState = { attempt: 0 };
 export function ProductForm({
   product,
   categories,
+  stockItems,
 }: {
-  product?: ProductFormValues & { id: string };
+  product?: ProductFormValues & { id: string; recipe?: { itemId: string; qtyPerUnit: string }[] };
   categories: { id: string; name: string }[];
+  stockItems: RecipeItem[];
 }) {
   const [state, action, pending] = useActionState(saveProductAction, initial);
   const uid = useId();
-  const ids = { title: `${uid}-title`, category: `${uid}-category`, description: `${uid}-description`, options: `${uid}-options` };
+  const ids = { title: `${uid}-title`, category: `${uid}-category`, description: `${uid}-description`, options: `${uid}-options`, recipe: `${uid}-recipe` };
   const formRef = useRef<HTMLFormElement>(null);
   useFormA11y(formRef);
 
@@ -41,6 +44,8 @@ export function ProductForm({
   const [imageKey, setImageKey] = useState<string | null>(product?.imageKey ?? null);
   const [groups, setGroups] = useState<EditorGroup[]>(() => toEditorGroups(product?.optionGroups ?? []));
 
+  const [recipeRows, setRecipeRows] = useState<RecipeRow[]>(() => toRecipeRows(product?.recipe ?? []));
+
   return (
     <form ref={formRef} action={action} aria-labelledby={ids.title} className="flex max-w-3xl flex-col gap-6">
       <h2 id={ids.title} className="visually-hidden">
@@ -49,6 +54,8 @@ export function ProductForm({
       {product && <input type="hidden" name="id" value={product.id} />}
       <input type="hidden" name="imageKey" value={imageKey ?? ""} />
       <input type="hidden" name="optionGroups" value={JSON.stringify(fromEditorGroups(groups))} />
+
+      <input type="hidden" name="recipe" value={JSON.stringify(fromRecipeRows(recipeRows))} />
 
       <p className="text-sm text-muted-foreground">
         Fields marked <span className="text-destructive">*</span> are required.
@@ -154,6 +161,16 @@ export function ProductForm({
         </h2>
         <p className="text-sm text-muted-foreground">Choices like size, milk or sweetness, with any extra price.</p>
         <OptionGroupsEditor groups={groups} onChange={setGroups} errors={state.groupErrors} />
+      </section>
+
+      <section aria-labelledby={ids.recipe} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+        <h2 id={ids.recipe} className="font-heading text-2xl">
+          Recipe
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          What one unit uses from stock. Leave empty if you don&apos;t track stock for this product.
+        </p>
+        <RecipeEditor rows={recipeRows} onChange={setRecipeRows} items={stockItems} errors={state.recipeErrors} />
       </section>
 
       <div className="flex flex-wrap items-center gap-3">

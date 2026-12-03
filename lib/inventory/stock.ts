@@ -9,6 +9,11 @@ export function stockStatus(qtyOnHand: number, lowStockThreshold: number): Stock
   return "ok";
 }
 
+/** True when an item is low or out. */
+export function needsRestock(status: StockStatus): boolean {
+  return status !== "ok";
+}
+
 export type ProductStock = {
   /** How many units can be made from stock, or null when the product has no recipe (stock not tracked). */
   makeable: number | null;
