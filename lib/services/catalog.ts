@@ -173,7 +173,7 @@ export async function archiveProduct(db: Db, id: string): Promise<void> {
 }
 
 /** Stock for many products in one query. Products without a recipe get `{ makeable: null }`. */
-async function loadStock(db: Db, productIds: string[]): Promise<Map<string, ProductStock>> {
+async function loadStock(db: Db | DbTx, productIds: string[]): Promise<Map<string, ProductStock>> {
   const result = new Map<string, ProductStock>();
   if (!productIds.length) return result;
   const lines = await db
@@ -193,7 +193,7 @@ async function loadStock(db: Db, productIds: string[]): Promise<Map<string, Prod
   return result;
 }
 
-async function loadOptionGroups(db: Db, productIds: string[]): Promise<Map<string, MenuOptionGroup[]>> {
+async function loadOptionGroups(db: Db | DbTx, productIds: string[]): Promise<Map<string, MenuOptionGroup[]>> {
   const result = new Map<string, MenuOptionGroup[]>();
   if (!productIds.length) return result;
   const groups = await db
@@ -220,6 +220,44 @@ async function loadOptionGroups(db: Db, productIds: string[]): Promise<Map<strin
         .map((o) => ({ id: o.id, name: o.name, priceDeltaCents: o.priceDeltaCents, isDefault: o.isDefault })),
     });
     result.set(group.productId, list);
+  }
+  return result;
+}
+
+export type PricingProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  priceCents: number;
+  isArchived: boolean;
+  /** On the menu, switched on, in an active category and every recipe ingredient covers one unit. */
+  isOrderable: boolean;
+  optionGroups: MenuOptionGroup[];
+};
+
+/** What checkout needs to price lines: current prices, options and whether each product can be ordered now. */
+export async function getProductsForPricing(db: Db | DbTx, productIds: string[]): Promise<Map<string, PricingProduct>> {
+  const result = new Map<string, PricingProduct>();
+  const ids = [...new Set(productIds)];
+  if (!ids.length) return result;
+  const rows = await db
+    .select({ product: products, categoryActive: categories.isActive })
+    .from(products)
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .where(inArray(products.id, ids));
+  if (!rows.length) return result;
+  const found = rows.map((r) => r.product.id);
+  const [stock, groups] = await Promise.all([loadStock(db, found), loadOptionGroups(db, found)]);
+  for (const { product: p, categoryActive } of rows) {
+    result.set(p.id, {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      priceCents: p.priceCents,
+      isArchived: p.isArchived,
+      isOrderable: !p.isArchived && categoryActive && p.isAvailable && isInStock(stock.get(p.id) ?? { makeable: null, shortItems: [] }),
+      optionGroups: groups.get(p.id) ?? [],
+    });
   }
   return result;
 }
