@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { inventoryItems, stockMovements } from "@/lib/db/schema";
+import { inventoryItems, orders, stockMovements } from "@/lib/db/schema";
 import { createCategory, createProduct } from "@/lib/services/catalog";
 import {
   archiveItem,
@@ -57,6 +57,28 @@ async function setup(milkQty: number) {
   return { milk, latte, mocha };
 }
 
+/** A real guest order row: stock movements reference orders by foreign key. */
+let orderSeq = 0;
+async function newOrderId(): Promise<string> {
+  orderSeq += 1;
+  const [row] = await db
+    .insert(orders)
+    .values({
+      code: `TC-T${String(orderSeq).padStart(3, "0")}`,
+      guestName: "Test",
+      guestToken: `token-${orderSeq}-${crypto.randomUUID()}`,
+      channel: "qr",
+      fulfillment: "counter",
+      subtotalCents: 0,
+      totalCents: 0,
+      paymentMethod: "cash",
+      paymentStatus: "unpaid",
+      clientRequestId: crypto.randomUUID(),
+    })
+    .returning({ id: orders.id });
+  return row.id;
+}
+
 describe("deductStockForOrder", () => {
   it("adds up the need across lines and refuses when short, leaving stock unchanged", async () => {
     const { milk, latte, mocha } = await setup(500);
@@ -64,8 +86,9 @@ describe("deductStockForOrder", () => {
       { productId: latte, quantity: 2 },
       { productId: mocha, quantity: 1 },
     ];
+    const orderId = await newOrderId();
     await expect(
-      db.transaction((tx) => deductStockForOrder(tx, crypto.randomUUID(), lines, null)),
+      db.transaction((tx) => deductStockForOrder(tx, orderId, lines, null)),
     ).rejects.toMatchObject({ code: "OUT_OF_STOCK", message: "Spanish Latte is sold out right now." });
     expect(await onHand(milk.id)).toBe(500);
   });
@@ -79,14 +102,15 @@ describe("deductStockForOrder", () => {
       { productId: toast, quantity: 1 },
       { productId: latte, quantity: 3 },
     ];
+    const orderId = await newOrderId();
     await expect(
-      db.transaction((tx) => deductStockForOrder(tx, crypto.randomUUID(), lines, null)),
+      db.transaction((tx) => deductStockForOrder(tx, orderId, lines, null)),
     ).rejects.toMatchObject({ code: "OUT_OF_STOCK", message: "Spanish Latte is sold out right now." });
   });
 
   it("deducts the summed need and logs one order movement per item", async () => {
     const { milk, latte, mocha } = await setup(700);
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) =>
       deductStockForOrder(
         tx,
@@ -107,7 +131,7 @@ describe("deductStockForOrder", () => {
   it("ignores products without a recipe", async () => {
     const { milk } = await setup(100);
     const plain = await product("Water");
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: plain, quantity: 3 }], null));
     expect(await onHand(milk.id)).toBe(100);
     expect(await db.select().from(stockMovements).where(eq(stockMovements.orderId, orderId))).toHaveLength(0);
@@ -117,7 +141,7 @@ describe("deductStockForOrder", () => {
 describe("restoreStockForOrder", () => {
   it("returns stock to its starting amount and does nothing the second time", async () => {
     const { milk, latte, mocha } = await setup(700);
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) =>
       deductStockForOrder(
         tx,
@@ -139,7 +163,7 @@ describe("restoreStockForOrder", () => {
 
   it("still restores after the item was archived", async () => {
     const { milk, latte, mocha } = await setup(700);
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: latte, quantity: 2 }], null));
     await db.transaction((tx) => setProductRecipe(tx, latte, []));
     await db.transaction((tx) => setProductRecipe(tx, mocha, []));
@@ -151,7 +175,7 @@ describe("restoreStockForOrder", () => {
 
   it("does nothing for an order that was never deducted", async () => {
     const { milk } = await setup(700);
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
     expect(await onHand(milk.id)).toBe(700);
     expect(await db.select().from(stockMovements).where(eq(stockMovements.orderId, orderId))).toHaveLength(0);
@@ -159,7 +183,7 @@ describe("restoreStockForOrder", () => {
 
   it("is backed by unique indexes against a second order or cancel movement", async () => {
     const { milk, latte } = await setup(700);
-    const orderId = crypto.randomUUID();
+    const orderId = await newOrderId();
     await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: latte, quantity: 1 }], null));
     await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
     for (const [reason, delta] of [["order", -1], ["cancel", 1]] as const) {
