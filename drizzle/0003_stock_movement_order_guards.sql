@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "stock_movements_order_once" ON "stock_movements" USING btree ("order_id","item_id") WHERE "stock_movements"."reason" = 'order';--> statement-breakpoint
+CREATE UNIQUE INDEX "stock_movements_cancel_once" ON "stock_movements" USING btree ("order_id","item_id") WHERE "stock_movements"."reason" = 'cancel';

@@ -228,6 +228,9 @@ export const stockMovements = pgTable(
   (t) => [
     index("stock_movements_item_created_idx").on(t.itemId, t.createdAt),
     check("stock_movements_delta_nonzero", sql`${t.delta} <> 0`),
+    // Backstop against a double deduct or double restore of the same order.
+    uniqueIndex("stock_movements_order_once").on(t.orderId, t.itemId).where(sql`${t.reason} = 'order'`),
+    uniqueIndex("stock_movements_cancel_once").on(t.orderId, t.itemId).where(sql`${t.reason} = 'cancel'`),
   ],
 );
 

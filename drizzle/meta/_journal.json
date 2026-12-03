@@ -22,6 +22,13 @@
       "when": 1796294457499,
       "tag": "0002_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796295499226,
+      "tag": "0003_stock_movement_order_guards",
+      "breakpoints": true
     }
   ]
 }

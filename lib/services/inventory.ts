@@ -178,6 +178,8 @@ export async function recordMovement(
  * Takes the ingredients for an order's lines out of stock. Sums the need per item across all lines,
  * locks the item rows in id order, and refuses with OUT_OF_STOCK naming the first short line.
  * Lines whose product has no recipe are ignored.
+ * Callers (M4 placeOrder, M5 cancelOrder) must lock or status-gate the order row first. The unique
+ * indexes on stock_movements (order_id, item_id) per reason are only the backstop.
  */
 export async function deductStockForOrder(
   tx: DbTx,
@@ -245,7 +247,11 @@ export async function deductStockForOrder(
   }
 }
 
-/** Puts an order's deducted stock back. Does nothing if the order was already restored. */
+/**
+ * Puts an order's deducted stock back. Does nothing if the order was already restored.
+ * Callers (M4 placeOrder, M5 cancelOrder) must lock or status-gate the order row first. The unique
+ * indexes on stock_movements (order_id, item_id) per reason are only the backstop.
+ */
 export async function restoreStockForOrder(tx: DbTx, orderId: string, byUserId: string | null): Promise<void> {
   const existing = await tx
     .select({ reason: stockMovements.reason, itemId: stockMovements.itemId, delta: stockMovements.delta })

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { stockMovements } from "@/lib/db/schema";
+import { inventoryItems, stockMovements } from "@/lib/db/schema";
 import { createCategory, createProduct } from "@/lib/services/catalog";
 import {
+  archiveItem,
   createItem,
   deductStockForOrder,
   getItem,
@@ -69,6 +70,20 @@ describe("deductStockForOrder", () => {
     expect(await onHand(milk.id)).toBe(500);
   });
 
+  it("names the first short line in line order", async () => {
+    const { latte } = await setup(500);
+    const beans = await item("Beans", 1000);
+    const toast = await product("Toast");
+    await setProductRecipe(db, toast, [{ itemId: beans.id, qtyPerUnit: 10 }]);
+    const lines = [
+      { productId: toast, quantity: 1 },
+      { productId: latte, quantity: 3 },
+    ];
+    await expect(
+      db.transaction((tx) => deductStockForOrder(tx, crypto.randomUUID(), lines, null)),
+    ).rejects.toMatchObject({ code: "OUT_OF_STOCK", message: "Spanish Latte is sold out right now." });
+  });
+
   it("deducts the summed need and logs one order movement per item", async () => {
     const { milk, latte, mocha } = await setup(700);
     const orderId = crypto.randomUUID();
@@ -120,5 +135,37 @@ describe("restoreStockForOrder", () => {
     expect(await onHand(milk.id)).toBe(700);
     const moves = await db.select().from(stockMovements).where(eq(stockMovements.orderId, orderId));
     expect(moves.map((m) => m.reason).sort()).toEqual(["cancel", "order"]);
+  });
+
+  it("still restores after the item was archived", async () => {
+    const { milk, latte, mocha } = await setup(700);
+    const orderId = crypto.randomUUID();
+    await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: latte, quantity: 2 }], null));
+    await setProductRecipe(db, latte, []);
+    await setProductRecipe(db, mocha, []);
+    await archiveItem(db, milk.id);
+    await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
+    const [row] = await db.select().from(inventoryItems).where(eq(inventoryItems.id, milk.id));
+    expect(row.qtyOnHand).toBe(700);
+  });
+
+  it("does nothing for an order that was never deducted", async () => {
+    const { milk } = await setup(700);
+    const orderId = crypto.randomUUID();
+    await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
+    expect(await onHand(milk.id)).toBe(700);
+    expect(await db.select().from(stockMovements).where(eq(stockMovements.orderId, orderId))).toHaveLength(0);
+  });
+
+  it("is backed by unique indexes against a second order or cancel movement", async () => {
+    const { milk, latte } = await setup(700);
+    const orderId = crypto.randomUUID();
+    await db.transaction((tx) => deductStockForOrder(tx, orderId, [{ productId: latte, quantity: 1 }], null));
+    await db.transaction((tx) => restoreStockForOrder(tx, orderId, null));
+    for (const [reason, delta] of [["order", -1], ["cancel", 1]] as const) {
+      await expect(
+        db.insert(stockMovements).values({ itemId: milk.id, delta, reason, qtyAfter: 0, orderId }),
+      ).rejects.toThrow();
+    }
   });
 });
