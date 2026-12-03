@@ -10,6 +10,7 @@ import { SAMPLE_INVENTORY } from "../lib/inventory/sample-inventory";
 import { createItem, listItems, setProductRecipe } from "../lib/services/inventory";
 import { SAMPLE_MENU } from "../lib/catalog/sample-menu";
 import { productInputSchema } from "../lib/validation/catalog";
+import { ensureSeedTables, ensureStoreSettings, listActiveTables } from "../lib/services/store";
 
 /**
  * Creates one demo account per role and, on an empty store, the sample menu. Safe to run again.
@@ -58,6 +59,12 @@ async function main() {
     await linkSampleRecipes(db);
   } else {
     console.log("inventory exists, sample inventory and recipes skipped");
+  }
+  await ensureStoreSettings(db);
+  console.log("store settings ready");
+  console.log(`tables ready (${await ensureSeedTables(db)} added)`);
+  for (const table of await listActiveTables(db)) {
+    console.log(`table ${String(table.number).padEnd(3)} /t/${table.qrToken}`);
   }
   console.log("Seed complete.");
   process.exit(0);

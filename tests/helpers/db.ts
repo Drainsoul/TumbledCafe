@@ -11,3 +11,19 @@ export async function createTestDb(): Promise<{ db: Db; close: () => Promise<voi
   await migrate(db, { migrationsFolder: "drizzle" });
   return { db: db as unknown as Db, close: () => client.close() };
 }
+
+/** The name of the database constraint a write broke, or null when it succeeded or failed for another reason. */
+export async function violatedConstraint(write: Promise<unknown>): Promise<string | null> {
+  try {
+    await write;
+    return null;
+  } catch (error) {
+    let current: unknown = error;
+    for (let depth = 0; current && depth < 5; depth++) {
+      const constraint = (current as { constraint?: unknown }).constraint;
+      if (typeof constraint === "string") return constraint;
+      current = (current as { cause?: unknown }).cause;
+    }
+    return null;
+  }
+}

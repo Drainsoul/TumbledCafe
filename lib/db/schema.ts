@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -11,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { ROLES } from "../auth/roles";
 
@@ -58,8 +60,8 @@ export const walletTransactions = pgTable(
     amountCents: integer("amount_cents").notNull(),
     type: walletTxType("type").notNull(),
     balanceAfterCents: integer("balance_after_cents").notNull(),
-    /** Set for payments and refunds once orders exist (M4). */
-    orderId: uuid("order_id"),
+    /** Set for payments and refunds. */
+    orderId: uuid("order_id").references((): AnyPgColumn => orders.id, { onDelete: "restrict" }),
     note: text("note"),
     /** Who made the change: null for system actions such as the sign-up credit. */
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -67,6 +69,7 @@ export const walletTransactions = pgTable(
   },
   (t) => [
     index("wallet_tx_user_created_idx").on(t.userId, t.createdAt),
+    index("wallet_tx_order_idx").on(t.orderId),
     check("wallet_tx_amount_nonzero", sql`${t.amountCents} <> 0`),
   ],
 );
@@ -220,13 +223,14 @@ export const stockMovements = pgTable(
     reason: stockReason("reason").notNull(),
     qtyAfter: integer("qty_after").notNull(),
     note: text("note"),
-    /** Set for order and cancel movements once orders exist (M4). */
-    orderId: uuid("order_id"),
+    /** Set for order and cancel movements. */
+    orderId: uuid("order_id").references((): AnyPgColumn => orders.id, { onDelete: "restrict" }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("stock_movements_item_created_idx").on(t.itemId, t.createdAt),
+    index("stock_movements_order_idx").on(t.orderId),
     check("stock_movements_delta_nonzero", sql`${t.delta} <> 0`),
     // Backstop against a double deduct or double restore of the same order.
     uniqueIndex("stock_movements_order_once").on(t.orderId, t.itemId).where(sql`${t.reason} = 'order'`),
@@ -239,3 +243,161 @@ export type ProductIngredient = typeof productIngredients.$inferSelect;
 export type StockMovement = typeof stockMovements.$inferSelect;
 export type StockUnit = (typeof stockUnit.enumValues)[number];
 export type StockReason = (typeof stockReason.enumValues)[number];
+
+// ---------------------------------------------------------------------------------------------
+// Store, tables and orders (M4)
+
+export const orderChannel = pgEnum("order_channel", ["online", "qr", "pos"]);
+export const fulfillment = pgEnum("fulfillment", ["delivery", "scheduled_pickup", "table", "counter"]);
+export const paymentMethod = pgEnum("payment_method", ["wallet", "cash"]);
+export const paymentStatus = pgEnum("payment_status", ["unpaid", "paid", "refunded"]);
+export const orderStatus = pgEnum("order_status", [
+  "placed",
+  "preparing",
+  "ready",
+  "out_for_delivery",
+  "delivered",
+  "picked_up",
+  "served",
+  "cancelled",
+]);
+
+/** Opening hours for one weekday in store time ("HH:MM"), or null when closed all day. */
+export type DayHours = { open: string; close: string } | null;
+
+/** The single row of store settings (id is always 1). Edited in Admin from M7. */
+export const storeSettings = pgTable(
+  "store_settings",
+  {
+    id: integer("id").primaryKey(),
+    timezone: text("timezone").notNull().default("Asia/Manila"),
+    /** Seven entries, indexed by weekday: 0 = Sunday. */
+    hours: jsonb("hours").$type<DayHours[]>().notNull(),
+    slotMinutes: integer("slot_minutes").notNull().default(15),
+    prepLeadMinutes: integer("prep_lead_minutes").notNull().default(30),
+    daysAhead: integer("days_ahead").notNull().default(2),
+    maxOrdersPerSlot: integer("max_orders_per_slot").notNull().default(10),
+    deliveryFeeCents: integer("delivery_fee_cents").notNull().default(4900),
+    isAcceptingOrders: boolean("is_accepting_orders").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check("store_settings_single_row", sql`${t.id} = 1`),
+    check("store_settings_slot_positive", sql`${t.slotMinutes} > 0`),
+    check("store_settings_fee_nonnegative", sql`${t.deliveryFeeCents} >= 0`),
+  ],
+);
+
+export const cafeTables = pgTable(
+  "cafe_tables",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: integer("number").notNull(),
+    /** Secret part of the table's QR link: /t/<qrToken>. */
+    qrToken: text("qr_token").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("cafe_tables_number_unique").on(t.number),
+    uniqueIndex("cafe_tables_qr_token_unique").on(t.qrToken),
+    check("cafe_tables_number_positive", sql`${t.number} > 0`),
+  ],
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: text("code").notNull(),
+    customerId: uuid("customer_id").references(() => users.id, { onDelete: "restrict" }),
+    guestName: text("guest_name"),
+    /** Private tracking token for guest orders only (/track/<guestToken>). */
+    guestToken: text("guest_token"),
+    channel: orderChannel("channel").notNull(),
+    fulfillment: fulfillment("fulfillment").notNull(),
+    tableId: uuid("table_id").references(() => cafeTables.id, { onDelete: "restrict" }),
+    pickupSlotAt: timestamp("pickup_slot_at", { withTimezone: true }),
+    deliveryAddress: text("delivery_address"),
+    contactPhone: text("contact_phone"),
+    notes: text("notes"),
+    deliveryFeeCents: integer("delivery_fee_cents").notNull().default(0),
+    subtotalCents: integer("subtotal_cents").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    paymentMethod: paymentMethod("payment_method").notNull(),
+    paymentStatus: paymentStatus("payment_status").notNull(),
+    status: orderStatus("status").notNull().default("placed"),
+    riderId: uuid("rider_id").references(() => users.id, { onDelete: "set null" }),
+    /** Idempotency key from the checkout page: a retried submit returns the same order. */
+    clientRequestId: uuid("client_request_id").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("orders_code_unique").on(t.code),
+    uniqueIndex("orders_guest_token_unique").on(t.guestToken),
+    uniqueIndex("orders_client_request_unique").on(t.clientRequestId),
+    index("orders_customer_created_idx").on(t.customerId, t.createdAt),
+    index("orders_pickup_slot_idx").on(t.pickupSlotAt).where(sql`${t.pickupSlotAt} IS NOT NULL`),
+    check(
+      "orders_customer_or_guest",
+      sql`${t.customerId} IS NOT NULL OR (${t.guestName} IS NOT NULL AND ${t.guestToken} IS NOT NULL)`,
+    ),
+    check(
+      "orders_amounts_nonnegative",
+      sql`${t.subtotalCents} >= 0 AND ${t.deliveryFeeCents} >= 0 AND ${t.totalCents} >= 0`,
+    ),
+    check("orders_total_matches", sql`${t.totalCents} = ${t.subtotalCents} + ${t.deliveryFeeCents}`),
+  ],
+);
+
+/** What a line was sold as: kept even if the product or its options change later. */
+export type OrderItemOption = { name: string; priceDeltaCents: number };
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "restrict" }),
+    productName: text("product_name").notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    options: jsonb("options").$type<OrderItemOption[]>().notNull(),
+    optionSummary: text("option_summary").notNull().default(""),
+    quantity: integer("quantity").notNull(),
+    lineTotalCents: integer("line_total_cents").notNull(),
+  },
+  (t) => [
+    index("order_items_order_idx").on(t.orderId),
+    check("order_items_quantity_range", sql`${t.quantity} BETWEEN 1 AND 20`),
+    check("order_items_line_total", sql`${t.lineTotalCents} = ${t.unitPriceCents} * ${t.quantity}`),
+  ],
+);
+
+export const orderStatusEvents = pgTable(
+  "order_status_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    status: orderStatus("status").notNull(),
+    byUserId: uuid("by_user_id").references(() => users.id, { onDelete: "set null" }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("order_status_events_order_idx").on(t.orderId, t.createdAt)],
+);
+
+export type StoreSettings = typeof storeSettings.$inferSelect;
+export type CafeTable = typeof cafeTables.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type OrderItem = typeof orderItems.$inferSelect;
+export type OrderStatus = (typeof orderStatus.enumValues)[number];
+export type Fulfillment = (typeof fulfillment.enumValues)[number];
