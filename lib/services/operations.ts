@@ -1,9 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
-import { cafeTables, orderStatusEvents, orders, type Order, type OrderStatus } from "@/lib/db/schema";
+import { cafeTables, orderStatusEvents, orders, users, walletTransactions, type Order, type OrderStatus } from "@/lib/db/schema";
 import { CASH_ROLES, KITCHEN_ROLES, hasRole, type Role } from "@/lib/auth/roles";
 import { STATUS_LABELS, isActiveStatus, isHandOver, nextStatus, notificationFor, type NotificationChange } from "@/lib/orders/status";
+import { restoreStockForOrder } from "./inventory";
 import { addNotification } from "./notifications";
+import { lockWallet } from "./wallet";
 
 /** A signed-in staff member, as the server action read them from the session. */
 export type Staff = { id: string; role: Role };
@@ -131,5 +133,118 @@ export async function collectAndHandOver(db: Db, input: { orderId: string }, sta
     if (!to) return fail(OP_MESSAGES.stuck);
     await markPaid(tx, order, staff);
     return { ok: true, change: await step(tx, order, to, staff) };
+  });
+}
+
+// --- Cancel and refund ---------------------------------------------------------------------------
+
+export type Canceller = { kind: "customer"; userId: string } | { kind: "guest"; token: string } | { kind: "staff"; staff: Staff };
+
+export type CancelResult = OpResult & { refundedCents?: number };
+
+export const CANCEL_MESSAGES = {
+  reason: "Give a reason for cancelling.",
+  started: "The kitchen has already started your order, so it can't be cancelled here. Ask at the counter.",
+  guestPaid: "You've already paid, so ask at the counter to cancel.",
+  baristaCash: "Ask a cashier to cancel: the cash needs handing back.",
+  complete: "This order is already complete.",
+  cancelled: "This order is already cancelled.",
+} as const;
+
+export const STAFF_REASON = { min: 3, max: 200 } as const;
+const GUEST_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+
+async function findOrderId(db: Db, input: { orderId?: string; code?: string }, by: Canceller): Promise<string | null> {
+  if (by.kind === "staff") return input.orderId ?? null;
+  const where =
+    by.kind === "customer"
+      ? input.code
+        ? and(eq(orders.code, input.code), eq(orders.customerId, by.userId))
+        : null
+      : GUEST_TOKEN.test(by.token)
+        ? and(eq(orders.guestToken, by.token), isNull(orders.customerId))
+        : null;
+  if (!where) return null;
+  const [row] = await db.select({ id: orders.id }).from(orders).where(where).limit(1);
+  return row?.id ?? null;
+}
+
+/** Re-check who may cancel against the locked row. Returns a refusal message, or null when allowed. */
+function cancelRefusal(order: Order, by: Canceller, reason: string | undefined): string | null {
+  if (order.status === "cancelled") return CANCEL_MESSAGES.cancelled;
+  if (!isActiveStatus(order.status)) return CANCEL_MESSAGES.complete;
+  const paidCash = order.paymentMethod === "cash" && order.paymentStatus === "paid";
+  if (by.kind === "staff") {
+    if (!hasRole(by.staff.role, KITCHEN_ROLES)) return OP_MESSAGES.kitchenRole;
+    if (!reason || reason.length < STAFF_REASON.min) return CANCEL_MESSAGES.reason;
+    if (paidCash && !hasRole(by.staff.role, CASH_ROLES)) return CANCEL_MESSAGES.baristaCash;
+    return null;
+  }
+  if (by.kind === "customer" && order.customerId !== by.userId) return OP_MESSAGES.missing;
+  if (by.kind === "guest" && (order.customerId !== null || order.guestToken !== by.token)) return OP_MESSAGES.missing;
+  if (order.status !== "placed") return CANCEL_MESSAGES.started;
+  if (by.kind === "guest" && paidCash) return CANCEL_MESSAGES.guestPaid;
+  return null;
+}
+
+/**
+ * Cancel an order and give the money back, in one transaction.
+ * Lock order: the order row, then the payer's user row (NO KEY UPDATE), then inventory items
+ * (inside restoreStockForOrder). Stock comes back only when the kitchen hadn't started.
+ * Callers must call `updateTag("menu")` after commit when `change.restoredStock` is true.
+ */
+export async function cancelOrder(db: Db, input: { orderId?: string; code?: string; reason?: string }, by: Canceller): Promise<CancelResult> {
+  const reason = input.reason?.trim() || undefined;
+  if (reason && reason.length > STAFF_REASON.max) return fail("Keep the reason under 200 characters.");
+  const orderId = await findOrderId(db, input, by);
+  if (!orderId) return fail(OP_MESSAGES.missing);
+  const byUserId = by.kind === "customer" ? by.userId : by.kind === "staff" ? by.staff.id : null;
+
+  return db.transaction(async (tx): Promise<CancelResult> => {
+    const order = await lockOrder(tx, orderId);
+    if (!order) return fail(OP_MESSAGES.missing);
+    const refusal = cancelRefusal(order, by, reason);
+    if (refusal) return fail(refusal);
+
+    let refundedCents: number | undefined;
+    let paymentStatus = order.paymentStatus;
+    if (order.paymentStatus === "paid") {
+      if (order.paymentMethod === "wallet" && order.customerId && order.totalCents > 0) {
+        const balance = (await lockWallet(tx, order.customerId)) ?? 0;
+        const balanceAfterCents = balance + order.totalCents;
+        await tx.update(users).set({ walletBalanceCents: balanceAfterCents }).where(eq(users.id, order.customerId));
+        await tx.insert(walletTransactions).values({
+          userId: order.customerId,
+          amountCents: order.totalCents,
+          type: "refund",
+          balanceAfterCents,
+          orderId: order.id,
+          note: `Refund for ${order.code}`,
+          createdBy: byUserId,
+        });
+      }
+      refundedCents = order.totalCents;
+      paymentStatus = "refunded";
+    }
+
+    const restoredStock = order.status === "placed";
+    if (restoredStock) await restoreStockForOrder(tx, order.id, byUserId);
+
+    await tx
+      .update(orders)
+      .set({ status: "cancelled", paymentStatus, cancelReason: reason ?? null, cancelledById: byUserId })
+      .where(eq(orders.id, order.id));
+    await tx.insert(orderStatusEvents).values({ orderId: order.id, status: "cancelled", byUserId, note: reason ?? null });
+
+    const selfCancel = by.kind === "customer";
+    const notified =
+      !selfCancel &&
+      (await notifyCustomer(tx, order, {
+        kind: "cancelled",
+        code: order.code,
+        reason: reason ?? "no reason given",
+        refundCents: order.paymentMethod === "wallet" ? (refundedCents ?? null) : null,
+      }));
+    return { ok: true, change: changeOf(order, notified, restoredStock), refundedCents };
   });
 }
