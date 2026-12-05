@@ -18,17 +18,28 @@ export const DELIVERY_MESSAGES = {
 } as const;
 
 type Input = { orderId: string };
-type Checked = { order: Order } | { refusal: OpResult };
+type Checked = { order: Order; actor: Staff } | { refusal: OpResult };
 
-/** Lock the order and check the role, the fulfillment and the status every rider action shares. */
+/**
+ * Lock the actor's own user row (FOR SHARE), then the order, and check the role, the fulfillment
+ * and the status every rider action shares. The user lock conflicts with the NO KEY UPDATE a
+ * manager's deactivation or role change takes, so a claim can't slip in while that change is
+ * committing: whichever goes second sees the other's result. User row before order, on every
+ * path, so there's no lock cycle with releaseRiderWork (user, then that rider's orders).
+ * Known edge: a rider claiming their own order while management cancels it can deadlock with
+ * cancelOrder (order, then payer); Postgres aborts one side and nothing is written.
+ */
 async function lockDelivery(tx: DbTx, orderId: string, staff: Staff, status: Order["status"]): Promise<Checked> {
   if (!hasRole(staff.role, RIDER_ROLES)) return { refusal: fail(OP_MESSAGES.kitchenRole) };
+  const [me] = await tx.select({ role: users.role, isActive: users.isActive }).from(users).where(eq(users.id, staff.id)).for("share");
+  if (!me?.isActive || !hasRole(me.role, RIDER_ROLES)) return { refusal: fail(OP_MESSAGES.kitchenRole) };
+  const actor: Staff = { id: staff.id, role: me.role };
   const order = await lockOrder(tx, orderId);
   if (!order) return { refusal: fail(OP_MESSAGES.missing) };
   if (order.fulfillment !== "delivery") return { refusal: fail(DELIVERY_MESSAGES.notDelivery) };
   if (order.status === "placed" || order.status === "preparing") return { refusal: fail(OP_MESSAGES.notReady) };
   if (order.status !== status) return { refusal: fail(moved(order.code, order.status), order.status) };
-  return { order };
+  return { order, actor };
 }
 
 async function riderFirstName(tx: DbTx, riderId: string): Promise<string | null> {
@@ -62,8 +73,8 @@ export async function releaseDelivery(db: Db, input: Input, staff: Staff): Promi
   return db.transaction(async (tx): Promise<OpResult> => {
     const checked = await lockDelivery(tx, input.orderId, staff, "ready");
     if ("refusal" in checked) return checked.refusal;
-    const { order } = checked;
-    const refusal = holderRefusal(order, staff, true);
+    const { order, actor } = checked;
+    const refusal = holderRefusal(order, actor, true);
     if (refusal) return refusal;
     await tx.update(orders).set({ riderId: null, claimedAt: null }).where(eq(orders.id, order.id));
     await tx.insert(orderStatusEvents).values({ orderId: order.id, status: "ready", byUserId: staff.id, note: DELIVERY_NOTES.released });
@@ -76,8 +87,8 @@ async function move(db: Db, input: Input, staff: Staff, from: "ready" | "out_for
   return db.transaction(async (tx): Promise<OpResult> => {
     const checked = await lockDelivery(tx, input.orderId, staff, from);
     if ("refusal" in checked) return checked.refusal;
-    const { order } = checked;
-    const refusal = holderRefusal(order, staff, managementMayAct);
+    const { order, actor } = checked;
+    const refusal = holderRefusal(order, actor, managementMayAct);
     if (refusal) return refusal;
     await tx.update(orders).set({ status: to }).where(eq(orders.id, order.id));
     await tx.insert(orderStatusEvents).values({ orderId: order.id, status: to, byUserId: staff.id });

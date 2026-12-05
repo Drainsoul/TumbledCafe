@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
-import { notifications, orderStatusEvents, orders } from "@/lib/db/schema";
+import { notifications, orderStatusEvents, orders, users } from "@/lib/db/schema";
 import { claimDelivery, markDelivered, pickUpDelivery, releaseDelivery } from "@/lib/services/delivery";
 import { advanceOrderStatus, cancelOrder } from "@/lib/services/operations";
 import { setupCafe, type Cafe } from "./helpers/cafe";
@@ -74,6 +74,16 @@ describe("claimDelivery", () => {
   it("refuses a barista", async () => {
     const order = await cafe.readyDeliveryOrder();
     expect(await claimDelivery(db, { orderId: order.id }, cafe.barista)).toEqual({ ok: false, message: "You don't have permission to do that." });
+  });
+
+  it("refuses a rider who was deactivated or moved off riding after their request began", async () => {
+    // The session said "rider" when the request started; the database has changed since.
+    const order = await cafe.readyDeliveryOrder();
+    await db.update(users).set({ isActive: false }).where(eq(users.id, cafe.rider.id));
+    expect(await claimDelivery(db, { orderId: order.id }, cafe.rider)).toEqual({ ok: false, message: "You don't have permission to do that." });
+    await db.update(users).set({ isActive: true, role: "cashier" }).where(eq(users.id, cafe.rider.id));
+    expect(await claimDelivery(db, { orderId: order.id }, cafe.rider)).toEqual({ ok: false, message: "You don't have permission to do that." });
+    expect((await row(order.id)).riderId).toBeNull();
   });
 
   it("refuses a missing order", async () => {
