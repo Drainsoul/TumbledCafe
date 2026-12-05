@@ -43,6 +43,13 @@
       "when": 1796317324794,
       "tag": "0005_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796441315642,
+      "tag": "0006_delivery",
+      "breakpoints": true
     }
   ]
 }

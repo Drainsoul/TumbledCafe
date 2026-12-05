@@ -333,6 +333,8 @@ export const orders = pgTable(
     paymentStatus: paymentStatus("payment_status").notNull(),
     status: orderStatus("status").notNull().default("placed"),
     riderId: uuid("rider_id").references(() => users.id, { onDelete: "set null" }),
+    /** When the current rider claimed this delivery; cleared when they release it. */
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
     /** The staff member who rang it up at the POS (null for online and QR orders). */
     placedById: uuid("placed_by_id").references(() => users.id, { onDelete: "set null" }),
     paidAt: timestamp("paid_at", { withTimezone: true }),
@@ -350,6 +352,8 @@ export const orders = pgTable(
     index("orders_customer_created_idx").on(t.customerId, t.createdAt),
     index("orders_pickup_slot_idx").on(t.pickupSlotAt).where(sql`${t.pickupSlotAt} IS NOT NULL`),
     index("orders_active_idx").on(t.createdAt).where(sql`${t.status} IN ('placed', 'preparing', 'ready')`),
+    index("orders_rider_active_idx").on(t.riderId).where(sql`${t.status} IN ('ready', 'out_for_delivery')`),
+    check("orders_rider_only_delivery", sql`${t.riderId} IS NULL OR ${t.fulfillment} = 'delivery'`),
     check(
       "orders_customer_or_guest",
       sql`${t.customerId} IS NOT NULL OR (${t.guestName} IS NOT NULL AND ${t.guestToken} IS NOT NULL)`,
