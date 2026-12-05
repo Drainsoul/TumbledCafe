@@ -17,6 +17,7 @@ export const SHIFT_MESSAGES = {
   inactive: "That account is deactivated.",
   missing: "That shift no longer exists.",
   started: "This shift has already started, so it stays on the record.",
+  past: "Pick a time that hasn't started yet.",
   overlap: (name: string, label: string) => `${name} already has a shift then (${label}).`,
 } as const;
 
@@ -38,7 +39,9 @@ const isStaff = (role: Role) => (STAFF_ROLES as readonly string[]).includes(role
  * managers adding overlapping shifts for the same person at once are serialized and the second
  * sees the first. Shifts that only touch (one ends as the next starts) are fine.
  */
-export async function addShift(db: Db, input: ShiftInput, actor: Staff): Promise<ShiftResult> {
+export async function addShift(db: Db, input: ShiftInput, actor: Staff, now = new Date()): Promise<ShiftResult> {
+  // Past shifts can't be removed (they're the record), so they can't be added either.
+  if (input.startsAt <= now) return { ok: false, message: SHIFT_MESSAGES.past };
   return db.transaction(async (tx): Promise<ShiftResult> => {
     const [person] = await tx
       .select({ id: users.id, fullName: users.fullName, role: users.role, isActive: users.isActive })

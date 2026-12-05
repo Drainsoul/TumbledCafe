@@ -11,6 +11,8 @@ import { createTestDb } from "./helpers/db";
 
 const TZ = "Asia/Manila";
 const manila = (iso: string) => new Date(`${iso}+08:00`);
+/** "Now" for the service tests: the morning before the shifts they add. */
+const NOW = manila("2026-12-05T08:00:00");
 const person = (role: Parameters<typeof canSchedule>[0]["role"], id = crypto.randomUUID()) => ({ id, role });
 
 describe("canSchedule", () => {
@@ -77,37 +79,43 @@ describe("shift service", () => {
   });
 
   it("adds a shift", async () => {
-    const result = await addShift(db, input(cafe.rider.id, "07:00", "15:00", "Opening"), cafe.manager);
+    const result = await addShift(db, input(cafe.rider.id, "07:00", "15:00", "Opening"), cafe.manager, NOW);
     expect(result).toMatchObject({ ok: true, shift: { userId: cafe.rider.id, fullName: "Rex Rider", role: "rider", note: "Opening" } });
     const [row] = await db.select().from(staffShifts);
     expect(row.createdBy).toBe(cafe.manager.id);
   });
 
   it("refuses an overlap by one minute but allows touching shifts", async () => {
-    await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager);
-    expect(await addShift(db, input(cafe.rider.id, "14:45", "18:00"), cafe.manager)).toEqual({
+    await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager, NOW);
+    expect(await addShift(db, input(cafe.rider.id, "14:45", "18:00"), cafe.manager, NOW)).toEqual({
       ok: false,
       message: "Rex already has a shift then (Sun 6 Dec · 7:00 AM – 3:00 PM).",
     });
-    expect((await addShift(db, input(cafe.rider.id, "15:00", "18:00"), cafe.manager)).ok).toBe(true);
-    expect((await addShift(db, input(cafe.rider2.id, "07:00", "15:00"), cafe.manager)).ok).toBe(true);
+    expect((await addShift(db, input(cafe.rider.id, "15:00", "18:00"), cafe.manager, NOW)).ok).toBe(true);
+    expect((await addShift(db, input(cafe.rider2.id, "07:00", "15:00"), cafe.manager, NOW)).ok).toBe(true);
   });
 
   it("doesn't let a manager schedule a manager or the owner", async () => {
     const other = await db.update(users).set({ role: "manager" }).where(eq(users.id, cafe.cashier2.id)).returning();
-    expect(await addShift(db, input(cafe.owner.id, "07:00", "15:00"), cafe.manager)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
-    expect(await addShift(db, input(other[0].id, "07:00", "15:00"), cafe.manager)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
-    expect((await addShift(db, input(cafe.manager.id, "07:00", "15:00"), cafe.manager)).ok).toBe(true);
-    expect(await addShift(db, input(cafe.cara.id, "07:00", "15:00"), cafe.owner)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
+    expect(await addShift(db, input(cafe.owner.id, "07:00", "15:00"), cafe.manager, NOW)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
+    expect(await addShift(db, input(other[0].id, "07:00", "15:00"), cafe.manager, NOW)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
+    expect((await addShift(db, input(cafe.manager.id, "07:00", "15:00"), cafe.manager, NOW)).ok).toBe(true);
+    expect(await addShift(db, input(cafe.cara.id, "07:00", "15:00"), cafe.owner, NOW)).toEqual({ ok: false, message: SHIFT_MESSAGES.notAllowed });
+  });
+
+  it("refuses a shift that has already started", async () => {
+    const at = manila("2026-12-06T07:00:00");
+    expect(await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager, at)).toEqual({ ok: false, message: SHIFT_MESSAGES.past });
+    expect(await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager, manila("2026-12-06T06:59:00"))).toMatchObject({ ok: true });
   });
 
   it("refuses a deactivated person", async () => {
     await db.update(users).set({ isActive: false }).where(eq(users.id, cafe.rider.id));
-    expect(await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager)).toEqual({ ok: false, message: SHIFT_MESSAGES.inactive });
+    expect(await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager, NOW)).toEqual({ ok: false, message: SHIFT_MESSAGES.inactive });
   });
 
   it("deletes an upcoming shift but not one that started", async () => {
-    const added = await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager);
+    const added = await addShift(db, input(cafe.rider.id, "07:00", "15:00"), cafe.manager, NOW);
     const id = added.ok ? added.shift.id : "";
     expect(await deleteShift(db, id, cafe.manager, manila("2026-12-06T07:00:00"))).toEqual({ ok: false, message: SHIFT_MESSAGES.started });
     expect(await deleteShift(db, id, cafe.owner, manila("2026-12-06T06:59:00"))).toEqual({ ok: true });
@@ -116,7 +124,7 @@ describe("shift service", () => {
   });
 
   it("doesn't let a manager delete the owner's shift", async () => {
-    const added = await addShift(db, input(cafe.owner.id, "07:00", "15:00"), cafe.owner);
+    const added = await addShift(db, input(cafe.owner.id, "07:00", "15:00"), cafe.owner, NOW);
     expect(await deleteShift(db, added.ok ? added.shift.id : "", cafe.manager, manila("2026-12-05T08:00:00"))).toEqual({
       ok: false,
       message: SHIFT_MESSAGES.notAllowed,
@@ -124,9 +132,9 @@ describe("shift service", () => {
   });
 
   it("lists a week and the next shifts in order", async () => {
-    await addShift(db, input(cafe.rider.id, "15:00", "20:00"), cafe.manager);
-    await addShift(db, input(cafe.barista.id, "07:00", "12:00"), cafe.manager);
-    await addShift(db, input(cafe.rider.id, "07:00", "11:00"), cafe.manager);
+    await addShift(db, input(cafe.rider.id, "15:00", "20:00"), cafe.manager, NOW);
+    await addShift(db, input(cafe.barista.id, "07:00", "12:00"), cafe.manager, NOW);
+    await addShift(db, input(cafe.rider.id, "07:00", "11:00"), cafe.manager, NOW);
     const week = await listShiftsBetween(db, manila("2026-12-01T00:00:00"), manila("2026-12-08T00:00:00"));
     expect(week.map((s) => [s.fullName, s.startsAt.toISOString()])).toEqual([
       ["Bea Barista", "2026-12-05T23:00:00.000Z"],
