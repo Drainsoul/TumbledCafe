@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
-import { cafeTables, orderStatusEvents, orders, users, walletTransactions, type Order, type OrderStatus } from "@/lib/db/schema";
+import { cafeTables, orderStatusEvents, orders, users, walletTransactions, type Fulfillment, type Order, type OrderStatus } from "@/lib/db/schema";
 import { CASH_ROLES, KITCHEN_ROLES, hasRole, type Role } from "@/lib/auth/roles";
 import { STATUS_LABELS, isActiveStatus, isHandOver, nextStatus, notificationFor, type NotificationChange } from "@/lib/orders/status";
 import { restoreStockForOrder } from "./inventory";
@@ -14,6 +14,7 @@ export type Staff = { id: string; role: Role };
 export type OrderChange = {
   orderId: string;
   code: string;
+  fulfillment: Fulfillment;
   customerId: string | null;
   guestToken: string | null;
   notified: boolean;
@@ -40,7 +41,7 @@ export const fail = (message: string, current?: OrderStatus): OpResult =>
   current ? { ok: false, message, current } : { ok: false, message };
 
 export function changeOf(order: Order, notified: boolean, restoredStock = false): OrderChange {
-  return { orderId: order.id, code: order.code, customerId: order.customerId, guestToken: order.guestToken, notified, restoredStock };
+  return { orderId: order.id, code: order.code, fulfillment: order.fulfillment, customerId: order.customerId, guestToken: order.guestToken, notified, restoredStock };
 }
 
 /** Lock the order row for the rest of the transaction. */

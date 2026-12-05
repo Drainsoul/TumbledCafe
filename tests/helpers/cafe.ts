@@ -4,7 +4,7 @@ import { cafeTables, inventoryItems, users } from "@/lib/db/schema";
 import { createCategory, createProduct } from "@/lib/services/catalog";
 import { placeOrder } from "@/lib/services/checkout";
 import { createItem } from "@/lib/services/inventory";
-import type { Staff } from "@/lib/services/operations";
+import { advanceOrderStatus, type Staff } from "@/lib/services/operations";
 import { ensureSeedTables, ensureStoreSettings } from "@/lib/services/store";
 import { createUser } from "@/lib/services/users";
 import { productInputSchema } from "@/lib/validation/catalog";
@@ -29,6 +29,9 @@ export async function setupCafe(db: Db) {
   const barista = await user("barista@t.test", "Bea Barista", "barista");
   const cashier = await user("cashier@t.test", "Cy Cashier", "cashier");
   const cashier2 = await user("cashier2@t.test", "Cass Two", "cashier");
+  const rider = await user("rider@t.test", "Rex Rider", "rider");
+  const rider2 = await user("rider2@t.test", "Rhea Two", "rider");
+  const manager = await user("manager@t.test", "Mia Manager", "manager");
   const staff = (u: { id: string; role: Staff["role"] }): Staff => ({ id: u.id, role: u.role });
 
   const categoryId = (await createCategory(db, { name: "Pastries", sortOrder: 0 })).id;
@@ -67,6 +70,9 @@ export async function setupCafe(db: Db) {
     barista: staff(barista),
     cashier: staff(cashier),
     cashier2: staff(cashier2),
+    rider: staff(rider),
+    rider2: staff(rider2),
+    manager: staff(manager),
     ensaymada,
     itemId: item.id,
     line,
@@ -83,6 +89,17 @@ export async function setupCafe(db: Db) {
         { fulfillment: "delivery", deliveryAddress: "12 Mabini St, Makati", contactPhone: "0917 123 4567", expectedTotalCents: ENSAYMADA_CENTS + 4900 },
         cara,
       ),
+    /** Cara's wallet delivery, made by the barista and waiting for a rider. */
+    readyDeliveryOrder: async () => {
+      const placed = await order(
+        { fulfillment: "delivery", deliveryAddress: "12 Mabini St, Makati", contactPhone: "0917 123 4567", expectedTotalCents: ENSAYMADA_CENTS + 4900 },
+        cara,
+      );
+      const barista_ = staff(barista);
+      await advanceOrderStatus(db, { orderId: placed.id, from: "placed" }, barista_);
+      await advanceOrderStatus(db, { orderId: placed.id, from: "preparing" }, barista_);
+      return placed;
+    },
     stockLeft: async () => (await db.select({ q: inventoryItems.qtyOnHand }).from(inventoryItems).where(eq(inventoryItems.id, item.id)))[0].q,
     balance: async (id: string) => (await db.select({ b: users.walletBalanceCents }).from(users).where(eq(users.id, id)))[0].b,
   };
