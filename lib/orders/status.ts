@@ -5,7 +5,21 @@ import { formatPeso } from "@/lib/money";
 
 export const ACTIVE_STATUSES = ["placed", "preparing", "ready"] as const satisfies readonly OrderStatus[];
 export type ActiveStatus = (typeof ACTIVE_STATUSES)[number];
-export const FINISHED_STATUSES = ["picked_up", "served", "out_for_delivery", "delivered"] as const satisfies readonly OrderStatus[];
+/** Statuses an order never leaves (besides cancelled). An on-the-way delivery isn't one of them. */
+export const FINAL_STATUSES = ["picked_up", "served", "delivered"] as const satisfies readonly OrderStatus[];
+
+/** `order_status_events.note` values that record who held a delivery. They aren't steps in the order's journey. */
+export const DELIVERY_NOTES = { claimed: "claimed", released: "released" } as const;
+
+const ADDRESS_LINE_MAX = 40;
+
+/** The part of an address before the first comma or line break, at most 40 characters: enough to plan a route, not to find the door. */
+export function addressFirstLine(address: string): string {
+  const line = address.split(/[,\n]/)[0].trim();
+  return line.length > ADDRESS_LINE_MAX ? `${line.slice(0, ADDRESS_LINE_MAX - 1)}…` : line;
+}
+
+export const firstName = (fullName: string | null) => fullName?.trim().split(/\s+/)[0] || null;
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   placed: "Placed",
@@ -40,7 +54,7 @@ export function nextStatus(fulfillment: Fulfillment, status: OrderStatus): Order
 export const isHandOver = (from: OrderStatus) => from === "ready";
 
 export type NotificationChange =
-  | { kind: "status"; to: OrderStatus; code: string; fulfillment: Fulfillment; tableNumber: number | null }
+  | { kind: "status"; to: OrderStatus; code: string; fulfillment: Fulfillment; tableNumber: number | null; riderName?: string | null }
   | { kind: "cancelled"; code: string; reason: string; refundCents: number | null }
   | { kind: "paid"; code: string; amountCents: number };
 
@@ -74,6 +88,10 @@ export function notificationFor(change: NotificationChange): NotificationCopy | 
     case "picked_up":
     case "served":
       return { kind: "status", title: "Enjoy!", body: `${change.code} is complete.` };
+    case "out_for_delivery":
+      return { kind: "status", title: "On the way", body: `${change.riderName ?? "Your rider"} is bringing ${change.code} to you.` };
+    case "delivered":
+      return { kind: "status", title: "Delivered", body: `${change.code} was delivered. Enjoy!` };
     default:
       return null;
   }

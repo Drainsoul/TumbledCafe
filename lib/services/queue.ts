@@ -2,9 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/lib/db";
 import { cafeTables, orderItems, orders, users, type StoreSettings } from "@/lib/db/schema";
 import type { KitchenOrder } from "@/lib/orders/lanes";
-import { ACTIVE_STATUSES, type ActiveStatus } from "@/lib/orders/status";
-
-const firstName = (fullName: string | null) => fullName?.trim().split(/\s+/)[0] || null;
+import { ACTIVE_STATUSES, firstName, type ActiveStatus } from "@/lib/orders/status";
 
 /** Every order the kitchen still has to deal with, as board cards. Never includes addresses, phones or emails. */
 export async function listKitchenOrders(db: Db, settings: Pick<StoreSettings, "prepLeadMinutes">): Promise<KitchenOrder[]> {

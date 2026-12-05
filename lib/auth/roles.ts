@@ -7,6 +7,8 @@ export const STAFF_ROLES = ["cashier", "barista", "rider", "manager", "owner"] a
 export const KITCHEN_ROLES = ["barista", "cashier", "manager", "owner"] as const satisfies readonly Role[];
 /** Who handles money at the counter: hand over, mark paid and the POS. */
 export const CASH_ROLES = ["cashier", "manager", "owner"] as const satisfies readonly Role[];
+/** Who does the delivery job: claim, pick up and deliver. Management can step in. */
+export const RIDER_ROLES = ["rider", "manager", "owner"] as const satisfies readonly Role[];
 export const MANAGEMENT_ROLES = ["manager", "owner"] as const satisfies readonly Role[];
 
 export const ROLE_LABELS: Record<Role, string> = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CASH_ROLES, KITCHEN_ROLES } from "@/lib/auth/roles";
-import { STATUS_LABELS, isHandOver, nextStatus, notificationFor } from "@/lib/orders/status";
+import { CASH_ROLES, KITCHEN_ROLES, RIDER_ROLES, hasRole } from "@/lib/auth/roles";
+import { FINAL_STATUSES, STATUS_LABELS, addressFirstLine, firstName, isHandOver, nextStatus, notificationFor } from "@/lib/orders/status";
 
 describe("nextStatus", () => {
   it("moves every in-store and pickup order through the kitchen to handover", () => {
@@ -73,9 +73,54 @@ describe("notificationFor", () => {
     });
   });
 
-  it("stays quiet for steps that riders or the customer own", () => {
+  it("stays quiet for steps the customer owns", () => {
     expect(status("placed")).toBeNull();
     expect(status("cancelled")).toBeNull();
-    expect(status("out_for_delivery", "delivery")).toBeNull();
+  });
+});
+
+describe("delivery rules", () => {
+  it("leaves ready deliveries to riders", () => {
+    expect(nextStatus("delivery", "ready")).toBeNull();
+  });
+
+  it("doesn't count an on-the-way order as final", () => {
+    expect(FINAL_STATUSES).not.toContain("out_for_delivery");
+    expect(FINAL_STATUSES).toContain("delivered");
+  });
+
+  it("lets riders and management do the rider job, nobody else", () => {
+    expect(hasRole("rider", RIDER_ROLES)).toBe(true);
+    expect(hasRole("manager", RIDER_ROLES)).toBe(true);
+    expect(hasRole("owner", RIDER_ROLES)).toBe(true);
+    expect(hasRole("barista", RIDER_ROLES)).toBe(false);
+    expect(hasRole("cashier", RIDER_ROLES)).toBe(false);
+    expect(hasRole("customer", RIDER_ROLES)).toBe(false);
+  });
+
+  it("shows only the first line of an address", () => {
+    expect(addressFirstLine("12 Mabini St, Makati")).toBe("12 Mabini St");
+    expect(addressFirstLine("Unit 4\nTower B")).toBe("Unit 4");
+    expect(addressFirstLine("  Blk 7 Lot 3  ")).toBe("Blk 7 Lot 3");
+    const long = "A".repeat(60);
+    expect(addressFirstLine(long)).toBe(`${"A".repeat(39)}…`);
+    expect(addressFirstLine(long)).toHaveLength(40);
+  });
+
+  it("takes a first name", () => {
+    expect(firstName("Rex Rider")).toBe("Rex");
+    expect(firstName("  ")).toBeNull();
+    expect(firstName(null)).toBeNull();
+  });
+
+  it("tells the customer their order is on the way, with the rider's name", () => {
+    const base = { kind: "status", code: "TC-AB12", fulfillment: "delivery", tableNumber: null } as const;
+    expect(notificationFor({ ...base, to: "out_for_delivery", riderName: "Rex" })).toEqual({
+      kind: "status",
+      title: "On the way",
+      body: "Rex is bringing TC-AB12 to you.",
+    });
+    expect(notificationFor({ ...base, to: "out_for_delivery", riderName: null })?.body).toBe("Your rider is bringing TC-AB12 to you.");
+    expect(notificationFor({ ...base, to: "delivered" })).toEqual({ kind: "status", title: "Delivered", body: "TC-AB12 was delivered. Enjoy!" });
   });
 });
