@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db, DbTx } from "@/lib/db";
 import { cafeTables, storeSettings, type CafeTable, type DayHours, type StoreSettings } from "@/lib/db/schema";
+import type { StoreSettingsInput } from "@/lib/validation/settings";
 
 const day = (): DayHours => ({ open: "07:00", close: "21:00" });
 
@@ -36,6 +37,16 @@ export async function getStoreSettings(db: Db | DbTx): Promise<StoreSettings> {
   if (!row) return { ...DEFAULT_SETTINGS, hours: DEFAULT_HOURS.map((h) => (h ? { ...h } : h)) };
   const hours = hoursSchema.safeParse(row.hours);
   return { ...row, hours: hours.success ? hours.data : DEFAULT_HOURS };
+}
+
+/** Save the settings a manager edited. Locks the row, so checkouts reading it wait for the change. */
+export async function updateStoreSettings(db: Db, input: StoreSettingsInput): Promise<StoreSettings> {
+  return db.transaction(async (tx) => {
+    await ensureStoreSettings(tx);
+    await tx.select({ id: storeSettings.id }).from(storeSettings).where(eq(storeSettings.id, 1)).for("update");
+    await tx.update(storeSettings).set(input).where(eq(storeSettings.id, 1));
+    return getStoreSettings(tx);
+  });
 }
 
 /** A random URL-safe token (A–Z, a–z, 0–9, "-" and "_") of exactly `length` characters. */

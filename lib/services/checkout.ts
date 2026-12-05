@@ -238,13 +238,21 @@ export async function placeOrder(
 
   try {
     return await db.transaction(async (tx): Promise<PlaceOrderResult> => {
+      // Read the settings this order is judged by inside the transaction, with the row locked:
+      // pickups take an update lock so two people can't both take a slot's last place; other
+      // orders take a share lock so a settings change (closing, a new fee) can't slip in between.
+      await ensureStoreSettings(tx);
+      await tx
+        .select({ id: storeSettings.id })
+        .from(storeSettings)
+        .where(eq(storeSettings.id, 1))
+        .for(slotAt ? "update" : "share");
+      const current = await getStoreSettings(tx);
       if (slotAt) {
-        // Serialize slot bookings so two people can't both take a slot's last place.
-        await ensureStoreSettings(tx);
-        await tx.select({ id: storeSettings.id }).from(storeSettings).where(eq(storeSettings.id, 1)).for("update");
-        const current = await getStoreSettings(tx);
         const taken = await takenSlotCounts(tx, slotAt, new Date(slotAt.getTime() + 1));
         if (!isOfferedSlot(current, now, taken, slotAt)) return fail({ field: "pickupSlotAt", message: MESSAGES.slot });
+      } else if (!isOpenNow(current, now)) {
+        return fail({ field: "fulfillment", message: MESSAGES.closed });
       }
       if (!actor && table) {
         // Lock the table row so two guests ordering at once can't both slip under the cap.
@@ -257,7 +265,7 @@ export async function placeOrder(
       // Lock the payer's wallet before inserting anything that references the account.
       if (actor) await lockWallet(tx, actor.id);
 
-      const quote = await quoteOrder(tx, input.lines, input.fulfillment, settings);
+      const quote = await quoteOrder(tx, input.lines, input.fulfillment, current);
       if (quote.problems.length) return { ok: false, problems: quote.problems, quote };
       if (quote.totalCents !== input.expectedTotalCents) return fail({ message: MESSAGES.priceChanged }, quote);
 
