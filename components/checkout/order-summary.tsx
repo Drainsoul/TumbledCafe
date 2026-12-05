@@ -21,6 +21,7 @@ export function OrderSummary({
   onRemove,
   chooseAgain = true,
   title = "Your order",
+  embedded = false,
 }: {
   lines: BagLine[];
   quote: Quote | null;
@@ -31,13 +32,21 @@ export function OrderSummary({
   /** Offer a link back to the menu to re-pick options. The POS turns it off: leaving would lose the ticket. */
   chooseAgain?: boolean;
   title?: string;
+  /** Render without the outer card chrome when nested inside the POS register panel. */
+  embedded?: boolean;
 }) {
   const quoted = new Map(quote?.lines.map((l) => [l.lineKey, l]));
   return (
-    <section aria-labelledby="summary-title" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 shadow-card">
-      <h2 id="summary-title" className="font-heading text-2xl">
-        {title}
-      </h2>
+    <section
+      aria-labelledby={embedded ? undefined : "summary-title"}
+      aria-label={embedded ? title : undefined}
+      className={cn("flex flex-col gap-3", !embedded && "rounded-lg border border-border bg-card p-5 shadow-card")}
+    >
+      {!embedded && (
+        <h2 id="summary-title" className="font-heading text-2xl">
+          {title}
+        </h2>
+      )}
       <ul className="flex flex-col divide-y divide-border">
         {lines.map((line) => {
           const problem = lineProblems.get(line.key);
@@ -49,7 +58,7 @@ export function OrderSummary({
                   <p className="font-extrabold">{line.name}</p>
                   {line.optionSummary && <p className="text-sm text-muted-foreground">{line.optionSummary}</p>}
                 </div>
-                <div role="group" aria-label={`Quantity of ${line.name}`} className="flex items-center rounded-full border border-input">
+                <div role="group" aria-label={`Quantity of ${line.name}`} className="flex items-center rounded-md border border-input bg-card">
                   <Button
                     type="button"
                     variant="ghost"

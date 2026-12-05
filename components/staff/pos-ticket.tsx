@@ -16,17 +16,17 @@ export type PosTable = { id: string; number: number };
 const QUOTE_DELAY_MS = 300;
 type Success = Extract<PosActionResult, { ok: true }>;
 
-function Pills<T extends string>({ legend, name, value, options, onChange }: { legend: string; name: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+function Segmented<T extends string>({ legend, name, value, options, onChange }: { legend: string; name: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-sm font-bold">{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-xs font-semibold text-muted-foreground">{legend}</legend>
+      <div className="grid grid-cols-2 rounded-md bg-muted p-1">
         {options.map((o) => (
           <label
             key={o.value}
             className={cn(
-              "flex min-h-11 cursor-pointer items-center rounded-md border px-4 text-sm font-bold transition-colors duration-200 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
-              value === o.value ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
+              "flex min-h-9 cursor-pointer items-center justify-center rounded-sm px-2 text-sm font-semibold transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+              value === o.value ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
             )}
           >
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="visually-hidden" />
@@ -158,50 +158,86 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
     );
   }
 
+  const itemCount = ticket.reduce((sum, l) => sum + l.quantity, 0);
+
   return (
-    <form id="ticket" onSubmit={charge} noValidate aria-labelledby={`${uid}-title`} className="flex scroll-mt-20 flex-col gap-4 lg:sticky lg:top-20">
-      <h2 id={`${uid}-title`} className="visually-hidden">
-        Ticket
-      </h2>
-      {problems.length > 0 && (
-        <div
-          ref={summaryRef}
-          tabIndex={-1}
-          role="alert"
-          className="flex flex-col gap-2 rounded-lg border-2 border-destructive bg-destructive-soft p-4 text-destructive outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-        >
-          <p className="flex items-center gap-2 font-extrabold">
-            <CircleAlert className="size-5" aria-hidden="true" />
-            Not charged
-          </p>
-          <ul className="list-disc pl-6 text-sm font-semibold">
-            {problems.map((p, i) => (
-              <li key={i}>{p.message}</li>
-            ))}
-          </ul>
+    <form
+      id="ticket"
+      onSubmit={charge}
+      noValidate
+      aria-labelledby={`${uid}-title`}
+      className="flex scroll-mt-20 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-card lg:sticky lg:top-20"
+    >
+      <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+        <h2 id={`${uid}-title`} className="font-heading text-xl text-foreground">
+          Current order
+        </h2>
+        {ticket.length > 0 && (
+          <div className="flex items-center gap-3 text-xs">
+            <span className="font-medium text-muted-foreground tabular-nums">
+              {itemCount} {itemCount === 1 ? "item" : "items"}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                dispatch({ type: "clear" });
+                setQuote(null);
+                setProblems([]);
+              }}
+              className="cursor-pointer font-semibold text-muted-foreground underline-offset-2 hover:text-destructive hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-4 px-5 py-4">
+        {problems.length > 0 && (
+          <div
+            ref={summaryRef}
+            tabIndex={-1}
+            role="alert"
+            className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive-soft p-3.5 text-destructive outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+          >
+            <p className="flex items-center gap-2 text-sm font-bold">
+              <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+              Not charged
+            </p>
+            <ul className="list-disc pl-5 text-sm font-medium">
+              {problems.map((p, i) => (
+                <li key={i}>{p.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {ticket.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Tap any item on the menu to start a sale.</p>
+        ) : (
+          <OrderSummary
+            embedded
+            title="Ticket"
+            chooseAgain={false}
+            lines={ticket}
+            quote={quote}
+            loading={quoting}
+            lineProblems={lineProblems}
+            onQty={(key, quantity) => dispatch({ type: "setQty", key, quantity })}
+            onRemove={(key) => dispatch({ type: "remove", key })}
+          />
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3.5 border-t border-border bg-muted/35 p-5">
+        <div className="grid grid-cols-2 gap-3">
+          <Segmented legend="Where" name="fulfillment" value={fulfillment} onChange={setFulfillment} options={[{ value: "counter", label: "Counter" }, { value: "table", label: "Table" }]} />
+          <Segmented legend="Payment" name="payment" value={payment} onChange={setPayment} options={[{ value: "cash", label: "Cash" }, { value: "wallet", label: "Wallet" }]} />
         </div>
-      )}
 
-      {ticket.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-input bg-card px-5 py-10 text-center text-muted-foreground">Tap items on the menu to start a sale.</p>
-      ) : (
-        <OrderSummary
-          title="Ticket"
-          chooseAgain={false}
-          lines={ticket}
-          quote={quote}
-          loading={quoting}
-          lineProblems={lineProblems}
-          onQty={(key, quantity) => dispatch({ type: "setQty", key, quantity })}
-          onRemove={(key) => dispatch({ type: "remove", key })}
-        />
-      )}
-
-      <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 shadow-card">
-        <Pills legend="Where" name="fulfillment" value={fulfillment} onChange={setFulfillment} options={[{ value: "counter", label: "Counter" }, { value: "table", label: "Table" }]} />
         {fulfillment === "table" && (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${uid}-table`} className="text-sm font-bold">
+            <label htmlFor={`${uid}-table`} className="text-xs font-semibold text-muted-foreground">
               Table
             </label>
             <select
@@ -210,7 +246,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
               onChange={(e) => setTableId(e.target.value)}
               aria-invalid={fieldError("tableId") ? true : undefined}
               aria-describedby={fieldError("tableId") ? `${uid}-table-error` : undefined}
-              className="min-h-11 rounded-md border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="min-h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <option value="">Choose a table</option>
               {tables.map((t) => (
@@ -220,22 +256,20 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
               ))}
             </select>
             {fieldError("tableId") && (
-              <p id={`${uid}-table-error`} className="text-sm font-semibold text-destructive">
+              <p id={`${uid}-table-error`} className="text-xs font-semibold text-destructive">
                 {fieldError("tableId")}
               </p>
             )}
           </div>
         )}
 
-        <Pills legend="Payment" name="payment" value={payment} onChange={setPayment} options={[{ value: "cash", label: "Cash" }, { value: "wallet", label: "Wallet" }]} />
-
         {payment === "wallet" && (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${uid}-code`} className="text-sm font-bold">
+            <label htmlFor={`${uid}-code`} className="text-xs font-semibold text-muted-foreground">
               Pay code
             </label>
-            <p id={`${uid}-code-hint`} className="text-sm text-muted-foreground">
-              The customer opens Wallet and reads out the 6 digits.
+            <p id={`${uid}-code-hint`} className="text-xs text-muted-foreground">
+              Ask the customer for the 6-digit code from their Wallet page.
             </p>
             <input
               id={`${uid}-code`}
@@ -253,10 +287,10 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
               }}
               aria-invalid={fieldError("payCode") ? true : undefined}
               aria-describedby={[`${uid}-code-hint`, fieldError("payCode") ? `${uid}-code-error` : ""].filter(Boolean).join(" ")}
-              className="min-h-12 w-44 rounded-md border border-input bg-card px-4 font-mono text-xl tracking-[0.4em] tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+              className="min-h-11 w-44 rounded-md border border-input bg-card px-4 font-mono text-lg tracking-[0.4em] tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
             />
             {fieldError("payCode") && (
-              <p id={`${uid}-code-error`} className="text-sm font-semibold text-destructive">
+              <p id={`${uid}-code-error`} className="text-xs font-semibold text-destructive">
                 {fieldError("payCode")}
               </p>
             )}
@@ -264,8 +298,8 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
         )}
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${uid}-name`} className="text-sm font-bold">
-            Name for the call-out{payment === "wallet" && <span className="font-semibold text-muted-foreground"> (optional)</span>}
+          <label htmlFor={`${uid}-name`} className="text-xs font-semibold text-muted-foreground">
+            Call-out name{payment === "wallet" && <span className="font-normal"> (optional)</span>}
           </label>
           <input
             id={`${uid}-name`}
@@ -274,20 +308,21 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
             autoComplete="off"
+            placeholder="Customer name"
             aria-invalid={fieldError("name") ? true : undefined}
             aria-describedby={fieldError("name") ? `${uid}-name-error` : undefined}
-            className="min-h-11 rounded-md border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+            className="min-h-10 rounded-md border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
           />
           {fieldError("name") && (
-            <p id={`${uid}-name-error`} className="text-sm font-semibold text-destructive">
+            <p id={`${uid}-name-error`} className="text-xs font-semibold text-destructive">
               {fieldError("name")}
             </p>
           )}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${uid}-notes`} className="text-sm font-bold">
-            Notes <span className="font-semibold text-muted-foreground">(optional)</span>
+          <label htmlFor={`${uid}-notes`} className="text-xs font-semibold text-muted-foreground">
+            Notes <span className="font-normal">(optional)</span>
           </label>
           <textarea
             id={`${uid}-notes`}
@@ -296,11 +331,12 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
             onChange={(e) => setNotes(e.target.value)}
             maxLength={200}
             rows={2}
-            className="min-h-11 rounded-lg border border-input bg-card px-4 py-2.5 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            placeholder="Allergies, cup markings…"
+            className="min-h-10 rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
         </div>
 
-        <Button type="submit" size="lg" className="w-full" disabled={charging || ticket.length === 0} aria-busy={charging}>
+        <Button type="submit" size="lg" className="mt-1 w-full" disabled={charging || ticket.length === 0} aria-busy={charging}>
           {charging && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {charging ? "Charging…" : ready ? (payment === "cash" ? `Collect ${formatPeso(total)} cash` : `Charge ${formatPeso(total)}`) : "Charge"}
         </Button>

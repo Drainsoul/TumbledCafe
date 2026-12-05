@@ -4,6 +4,7 @@ import { useMemo, useReducer, useState } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import { ProductDialog } from "@/components/menu/product-dialog";
+import { ProductPhoto } from "@/components/menu/product-photo";
 import { PosTicket, type PosTable } from "@/components/staff/pos-ticket";
 import type { BagLineInput } from "@/lib/bag/bag";
 import { formatPeso, formatPesoShort } from "@/lib/money";
@@ -11,33 +12,18 @@ import { ticketReducer, ticketTotals } from "@/lib/pos/ticket";
 import type { MenuCategory, MenuProduct } from "@/lib/services/catalog";
 import { cn } from "@/lib/utils";
 
-const CATEGORY_ACCENTS: Record<string, { border: string; dot: string }> = {
-  coffee: { border: "border-l-primary", dot: "bg-primary" },
-  tea: { border: "border-l-emerald-700", dot: "bg-emerald-700" },
-  pastries: { border: "border-l-amber-700", dot: "bg-amber-700" },
-  meals: { border: "border-l-stone-600", dot: "bg-stone-600" },
-};
-const FALLBACK_ACCENTS = Object.values(CATEGORY_ACCENTS);
-
-function categoryAccent(slug: string, index: number) {
-  return CATEGORY_ACCENTS[slug] ?? FALLBACK_ACCENTS[index % FALLBACK_ACCENTS.length]!;
-}
-
-/** The cashier's till: a dense menu on the left, the ticket on the right (stacked on phones). */
+/** The cashier's till: a photo-led register menu on the left, unified receipt ticket on the right. */
 export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: PosTable[] }) {
   const [ticket, dispatch] = useReducer(ticketReducer, []);
   const [category, setCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [openProduct, setOpenProduct] = useState<MenuProduct | null>(null);
 
-  const totalProducts = useMemo(() => menu.reduce((sum, c) => sum + c.products.length, 0), [menu]);
-
   const sections = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return menu
-      .map((c, index) => ({
+      .map((c) => ({
         ...c,
-        accent: categoryAccent(c.slug, index),
         products: c.products.filter((p) => !needle || p.name.toLowerCase().includes(needle)),
       }))
       .filter((c) => (!category || c.slug === category) && c.products.length > 0);
@@ -64,76 +50,57 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
   const totals = ticketTotals(ticket);
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)]">
-      <section aria-labelledby="pos-menu-title" className="flex min-w-0 flex-col gap-4">
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(350px,410px)]">
+      <section aria-labelledby="pos-menu-title" className="flex min-w-0 flex-col gap-6">
         <h2 id="pos-menu-title" className="visually-hidden">
           Menu
         </h2>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <label className="relative flex-1">
+
+        <div className="flex flex-col gap-3 border-b border-border sm:flex-row sm:items-end sm:justify-between">
+          <div role="group" aria-label="Show category" className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none]">
+            {[{ slug: null, name: "All" }, ...menu.map((c) => ({ slug: c.slug, name: c.name }))].map((c) => {
+              const active = category === c.slug;
+              return (
+                <button
+                  key={c.slug ?? "all"}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCategory(c.slug)}
+                  className={cn(
+                    "relative min-h-11 shrink-0 cursor-pointer border-b-2 px-3.5 text-sm font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+          <label className="relative mb-2 sm:w-56">
             <span className="visually-hidden">Search the menu</span>
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search the menu"
+              placeholder="Search menu…"
               enterKeyHint="search"
-              className="min-h-11 w-full rounded-md border border-input bg-card pr-4 pl-10 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="min-h-10 w-full rounded-md border border-input bg-card pr-3 pl-9 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </label>
         </div>
-        <div role="group" aria-label="Show category" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
-          <button
-            type="button"
-            aria-pressed={category === null}
-            onClick={() => setCategory(null)}
-            className={cn(
-              "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border px-3.5 text-sm font-bold transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              category === null ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
-            )}
-          >
-            <span>All</span>
-            <span className={cn("text-xs font-semibold tabular-nums", category === null ? "text-primary-foreground/80" : "text-muted-foreground")}>
-              {totalProducts}
-            </span>
-          </button>
-          {menu.map((c, index) => {
-            const active = category === c.slug;
-            const accent = categoryAccent(c.slug, index);
-            return (
-              <button
-                key={c.slug}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setCategory(c.slug)}
-                className={cn(
-                  "inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-md border px-3.5 text-sm font-bold transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
-                )}
-              >
-                <span className={cn("size-2 shrink-0 rounded-full", active ? "bg-primary-foreground" : accent.dot)} aria-hidden="true" />
-                <span>{c.name}</span>
-                <span className={cn("text-xs font-semibold tabular-nums", active ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                  {c.products.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
 
         {sections.length === 0 ? (
-          <p className="rounded-lg bg-muted px-4 py-8 text-center text-muted-foreground">No products match &ldquo;{search}&rdquo;.</p>
+          <p className="py-12 text-center text-sm text-muted-foreground">No items match &ldquo;{search}&rdquo;.</p>
         ) : (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-8">
             {sections.map((section) => (
-              <div key={section.id} className="flex flex-col gap-2.5">
-                <div className="flex items-center gap-2 border-b border-border/70 pb-1.5">
-                  <span className={cn("size-2 shrink-0 rounded-full", section.accent.dot)} aria-hidden="true" />
-                  <h3 className="text-sm font-extrabold tracking-tight text-foreground">{section.name}</h3>
-                  <span className="text-xs font-semibold text-muted-foreground tabular-nums">{section.products.length}</span>
+              <div key={section.id} className="flex flex-col gap-3">
+                <div className="flex items-baseline justify-between border-b border-border/60 pb-1.5">
+                  <h3 className="font-heading text-xl text-foreground">{section.name}</h3>
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">{section.products.length} items</span>
                 </div>
-                <ul role="list" className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+                <ul role="list" className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-2.5">
                   {section.products.map((p) => {
                     const soldOut = !p.isAvailable;
                     const inTicket = qtyByProduct.get(p.id) ?? 0;
@@ -144,22 +111,30 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
                           disabled={soldOut}
                           onClick={() => tap(p)}
                           className={cn(
-                            "flex h-full min-h-24 w-full cursor-pointer flex-col justify-between gap-2 rounded-lg border border-l-[3px] bg-card p-3 text-left shadow-card transition-colors duration-200 outline-none hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
-                            inTicket > 0 ? "border-primary/60 bg-primary/[0.03]" : "border-border",
-                            section.accent.border,
+                            "group flex h-full min-h-[76px] w-full cursor-pointer items-center gap-3 rounded-lg border bg-card p-2 text-left transition-all duration-150 outline-none hover:border-foreground/25 hover:bg-muted/30 active:scale-[0.99] focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+                            inTicket > 0 ? "border-primary bg-primary/[0.04]" : "border-border/80",
                           )}
                         >
-                          <span className="line-clamp-2 font-extrabold leading-snug">{p.name}</span>
-                          <span className="flex items-center justify-between gap-2 text-sm">
-                            <span className="font-bold tabular-nums">{formatPesoShort(p.priceCents)}</span>
-                            {soldOut ? (
-                              <span className="text-xs font-semibold text-muted-foreground">Sold out</span>
-                            ) : inTicket > 0 ? (
-                              <span className="inline-flex min-w-6 items-center justify-center rounded-md bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground tabular-nums">
-                                ×{inTicket}
-                                <span className="visually-hidden"> in ticket</span>
-                              </span>
-                            ) : null}
+                          <ProductPhoto
+                            imageKey={p.imageKey}
+                            name=""
+                            sizes="56px"
+                            className="aspect-square size-14 shrink-0 rounded-md"
+                            imgClassName="transition-transform duration-300 group-hover:scale-[1.03]"
+                          />
+                          <span className="flex min-w-0 flex-1 flex-col justify-between gap-1 self-stretch py-0.5">
+                            <span className="line-clamp-2 text-sm font-bold leading-snug text-foreground">{p.name}</span>
+                            <span className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-semibold text-muted-foreground tabular-nums">{formatPesoShort(p.priceCents)}</span>
+                              {soldOut ? (
+                                <span className="font-semibold text-muted-foreground">Sold out</span>
+                              ) : inTicket > 0 ? (
+                                <span className="inline-flex min-w-6 items-center justify-center rounded-sm bg-primary px-1.5 py-0.5 text-[11px] font-bold text-primary-foreground tabular-nums">
+                                  ×{inTicket}
+                                  <span className="visually-hidden"> in ticket</span>
+                                </span>
+                              ) : null}
+                            </span>
                           </span>
                         </button>
                       </li>
@@ -180,7 +155,7 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
           className="sticky bottom-20 z-30 flex min-h-12 items-center justify-between rounded-md bg-primary px-5 font-bold text-primary-foreground no-underline shadow-float md:bottom-4 lg:hidden"
         >
           <span>
-            Ticket · {totals.count} {totals.count === 1 ? "item" : "items"}
+            Order · {totals.count} {totals.count === 1 ? "item" : "items"}
           </span>
           <span className="tabular-nums">{formatPeso(totals.subtotalCents)}</span>
         </a>
