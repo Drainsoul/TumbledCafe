@@ -15,6 +15,12 @@ export function canManage(actor: { id: string; role: Role }, target: { id: strin
   return actor.id !== target.id && assignableRoles(actor.role).includes(target.role);
 }
 
+/** Whether `actor` may put `target` on the schedule: anyone they could manage, and themselves. */
+export function canSchedule(actor: { id: string; role: Role }, target: { id: string; role: Role }): boolean {
+  if (assignableRoles(actor.role).length === 0) return false;
+  return target.id === actor.id || assignableRoles(actor.role).includes(target.role);
+}
+
 export const STAFF_MESSAGES = {
   self: "You can't change your own account here.",
   notAllowed: "You can't manage this account.",
