@@ -78,7 +78,9 @@ describe("resetDemoStore", () => {
       const totalProducts = menu.reduce((n, c) => n + c.products.length, 0);
       expect(totalProducts).toBe(SAMPLE_MENU.reduce((n, s) => n + s.products.length, 0));
       expect(menu.some((c) => c.slug === "visitor-specials")).toBe(false);
-      expect(await db.select().from(inventoryItems)).toHaveLength(SAMPLE_INVENTORY.length);
+      const items = await db.select().from(inventoryItems);
+      expect(items).toHaveLength(SAMPLE_INVENTORY.length);
+      expect(items.find((i) => i.name === "Espresso beans")?.qtyOnHand).toBe(5000);
       expect(await db.select().from(cafeTables)).toHaveLength(8);
       expect(await db.select().from(storeSettings)).toHaveLength(1);
       expect(await db.select().from(orders)).toHaveLength(0);

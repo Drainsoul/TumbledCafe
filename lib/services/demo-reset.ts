@@ -147,19 +147,19 @@ export async function resetDemoStore(db: Db, demoPassword: string): Promise<Demo
         .values({
           name: item.name.trim(),
           unit: item.unit,
-          qtyOnHand: item.qtyOnHand,
-          reorderThreshold: item.reorderThreshold,
-          isActive: true,
+          qtyOnHand: item.openingQty,
+          lowStockThreshold: item.lowStockThreshold,
         })
         .returning({ id: inventoryItems.id });
       itemIdByName.set(item.name, inserted.id);
-      if (item.qtyOnHand > 0) {
+      if (item.openingQty > 0) {
         await tx.insert(stockMovements).values({
           itemId: inserted.id,
-          delta: item.qtyOnHand,
+          delta: item.openingQty,
+          qtyAfter: item.openingQty,
           reason: "restock",
           note: "Opening stock",
-          byUserId: null,
+          createdBy: null,
         });
       }
     }
