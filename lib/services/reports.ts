@@ -80,8 +80,9 @@ export async function stockUsage(db: Db, range: ReportRange): Promise<StockUse[]
       itemId: r.itemId,
       name: r.name,
       unit: r.unit,
-      used: -(Number(r.order) + Number(r.cancel)),
-      wasted: -Number(r.waste),
+      // "+ 0" turns a negated zero (-0) into 0, so tables never show "-0".
+      used: -(Number(r.order) + Number(r.cancel)) + 0,
+      wasted: -Number(r.waste) + 0,
       restocked: Number(r.restock),
     }))
     .sort((a, b) => b.used - a.used);

@@ -89,6 +89,12 @@ describe("reports", () => {
     expect(await topProducts(db, RANGE)).toEqual([{ productId: cafe.ensaymada.id, name: "Ube Ensaymada", quantity: 2, revenueCents: ENSAYMADA_CENTS * 2 }]);
   });
 
+  it("shows zero, not minus zero, for an item that was only restocked", async () => {
+    await db.update(stockMovements).set({ createdAt: new Date("2026-12-05T02:00:00Z") }); // the opening stock
+    const [row] = await stockUsage(db, RANGE);
+    expect(Object.is(row.used, 0) && Object.is(row.wasted, 0)).toBe(true);
+  });
+
   it("stock usage nets a cancel restore and separates waste and restock", async () => {
     const kept = await cafe.customerTableOrder(); // uses 1
     const cancelled = await cafe.customerTableOrder(); // uses 1, then restored while still placed
