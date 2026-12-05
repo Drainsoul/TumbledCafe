@@ -9,7 +9,7 @@ import { MANAGEMENT_ROLES } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import { listTables } from "@/lib/services/tables";
 import { STORE } from "@/lib/store";
-import { qrSvg, tableUrl } from "@/lib/tables/qr";
+import { qrSvg, siteOrigin, tableUrl } from "@/lib/tables/qr";
 
 export const metadata: Metadata = { title: "Print QR codes" };
 
@@ -23,13 +23,9 @@ export default function PrintPage({ searchParams }: PageProps<"/admin/tables/pri
   );
 }
 
-/** The site's origin for the QR links: AUTH_URL when set (deployed), else this request's host. */
-async function siteOrigin(): Promise<string> {
-  if (process.env.AUTH_URL) return process.env.AUTH_URL;
+async function requestOrigin(): Promise<string> {
   const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
+  return siteOrigin(process.env.AUTH_URL, h.get("x-forwarded-host") ?? h.get("host"), h.get("x-forwarded-proto"));
 }
 
 async function Cards({ searchParams }: { searchParams: PageProps<"/admin/tables/print">["searchParams"] }) {
@@ -37,7 +33,7 @@ async function Cards({ searchParams }: { searchParams: PageProps<"/admin/tables/
   const { table } = await searchParams;
   const only = typeof table === "string" ? table : null;
   const tables = (await listTables(getDb())).filter((t) => t.isActive && (!only || t.id === only));
-  const origin = await siteOrigin();
+  const origin = await requestOrigin();
   const cards = await Promise.all(tables.map(async (t) => ({ id: t.id, number: t.number, svg: await qrSvg(tableUrl(origin, t.qrToken)) })));
 
   if (cards.length === 0) {

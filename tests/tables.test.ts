@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db";
 import { placeOrder } from "@/lib/services/checkout";
 import { findActiveTableByToken } from "@/lib/services/store";
 import { addTable, listTables, rotateTableToken, setTableActive } from "@/lib/services/tables";
-import { qrSvg, tableUrl } from "@/lib/tables/qr";
+import { qrSvg, siteOrigin, tableUrl } from "@/lib/tables/qr";
 import { checkoutInputSchema } from "@/lib/validation/checkout";
 import { ENSAYMADA_CENTS, NINE_AM, setupCafe, type Cafe } from "./helpers/cafe";
 import { createTestDb } from "./helpers/db";
@@ -81,6 +81,17 @@ describe("QR helpers", () => {
   it("builds the table link from the site origin", () => {
     expect(tableUrl("http://localhost:3000/", "abc")).toBe("http://localhost:3000/t/abc");
     expect(tableUrl("https://cafe.example", "abc")).toBe("https://cafe.example/t/abc");
+  });
+
+  it("takes only the origin from AUTH_URL, even when it carries a path", () => {
+    expect(siteOrigin("https://cafe.example/api/auth", "evil.example", "http")).toBe("https://cafe.example");
+    expect(siteOrigin("https://cafe.example/", null, null)).toBe("https://cafe.example");
+  });
+
+  it("falls back to the request host without AUTH_URL", () => {
+    expect(siteOrigin(undefined, "192.168.1.20:3000", null)).toBe("http://192.168.1.20:3000");
+    expect(siteOrigin(undefined, "cafe.vercel.app", "https")).toBe("https://cafe.vercel.app");
+    expect(siteOrigin("", "localhost:3000", null)).toBe("http://localhost:3000");
   });
 
   it("renders an SVG", async () => {
