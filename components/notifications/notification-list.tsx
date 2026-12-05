@@ -1,5 +1,6 @@
 "use client";
 
+import { notificationHref } from "@/lib/notifications/href";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BellRing, CheckCheck } from "lucide-react";
@@ -37,7 +38,8 @@ export function NotificationList({ initial }: { initial: NotificationItem[] }) {
       setItems((list) => [{ ...n, readAt: new Date().toISOString() }, ...list.filter((x) => x.id !== n.id)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       void markNotificationReadAction({ id: n.id }).then((r) => r.ok && notificationStore.set({ unread: r.unread }));
     }
-    if (n.orderCode) router.push(`/orders/${n.orderCode}`);
+    const href = notificationHref(n);
+    if (href) router.push(href);
   }
 
   function markAll() {

@@ -1,5 +1,6 @@
 "use client";
 
+import { notificationHref } from "@/lib/notifications/href";
 import { useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -47,7 +48,8 @@ export function NotificationSync({ userId }: { userId: string }) {
     const { fresh, seen } = newSince(data.latest, readSeen());
     writeSeen(seen);
     for (const n of fresh) {
-      const view = n.orderCode ? { label: "View", onClick: () => router.push(`/orders/${n.orderCode}`) } : undefined;
+      const href = notificationHref(n);
+      const view = href ? { label: "View", onClick: () => router.push(href) } : undefined;
       toast(n.title, { description: n.body, action: view, duration: n.title === "Your order is ready" ? Infinity : undefined });
       if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
         new Notification(n.title, { body: n.body, tag: n.id });
