@@ -24,6 +24,12 @@ export async function listStaff(db: Db, opts: { includeInactive: boolean }): Pro
   return rows.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
 }
 
+/** One staff member by id, or null for customers and unknown ids. */
+export async function getStaffMember(db: Db, id: string): Promise<StaffRow | null> {
+  const [row] = await db.select(columns).from(users).where(and(eq(users.id, id), inArray(users.role, [...STAFF_ROLES])));
+  return row ?? null;
+}
+
 /** A new staff account: ₱0 wallet and no ledger row (test credit is for customers). */
 export async function createStaff(db: Db, input: StaffCreateInput, actor: Staff): Promise<StaffResult> {
   if (!assignableRoles(actor.role).includes(input.role)) return { ok: false, message: STAFF_MESSAGES.role, field: "role" };

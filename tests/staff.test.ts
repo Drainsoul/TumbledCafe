@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import { orderStatusEvents, orders, users, walletTransactions } from "@/lib/db/schema";
 import { claimDelivery, pickUpDelivery } from "@/lib/services/delivery";
-import { createStaff, listStaff, setStaffActive, setStaffPassword, updateStaff } from "@/lib/services/staff";
+import { createStaff, getStaffMember, listStaff, setStaffActive, setStaffPassword, updateStaff } from "@/lib/services/staff";
 import { verifyCredentials } from "@/lib/services/users";
 import { STAFF_MESSAGES } from "@/lib/staff/rules";
 import { setupCafe, type Cafe } from "./helpers/cafe";
@@ -95,6 +95,12 @@ describe("managing staff", () => {
   it("doesn't treat customers as staff", async () => {
     expect(await setStaffActive(db, cafe.cara.id, false, cafe.owner)).toEqual({ ok: false, message: STAFF_MESSAGES.missing });
     expect(await updateStaff(db, crypto.randomUUID(), { fullName: "X Y", role: "rider" }, cafe.owner)).toEqual({ ok: false, message: STAFF_MESSAGES.missing });
+  });
+
+  it("gets one staff member, never a customer", async () => {
+    expect(await getStaffMember(db, cafe.barista.id)).toMatchObject({ id: cafe.barista.id, fullName: "Bea Barista", role: "barista", isActive: true });
+    expect(await getStaffMember(db, cafe.cara.id)).toBeNull();
+    expect(await getStaffMember(db, crypto.randomUUID())).toBeNull();
   });
 
   it("lists staff only, hiding deactivated ones unless asked", async () => {
