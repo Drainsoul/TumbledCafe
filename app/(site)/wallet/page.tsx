@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireUserPage } from "@/lib/auth/guards";
+import { homeHrefForRole } from "@/lib/auth/nav";
+import { isStaff } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import { formatPeso } from "@/lib/money";
 import { STORE } from "@/lib/store";
@@ -33,6 +36,7 @@ export default function WalletPage() {
 
 async function WalletDetails() {
   const user = await requireUserPage("/wallet");
+  if (isStaff(user.role)) redirect(homeHrefForRole(user.role));
   const db = getDb();
   const [transactions, payCode] = await Promise.all([listWalletTransactions(db, user.id), getLivePayCode(db, user.id, new Date())]);
   const initialCode = payCode ? { code: payCode.code, expiresAt: payCode.expiresAt.toISOString() } : null;

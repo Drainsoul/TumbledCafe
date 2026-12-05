@@ -2,6 +2,7 @@
 export const ROLES = ["customer", "cashier", "barista", "rider", "manager", "owner"] as const;
 export type Role = (typeof ROLES)[number];
 
+export const CUSTOMER_ROLES = ["customer"] as const satisfies readonly Role[];
 export const STAFF_ROLES = ["cashier", "barista", "rider", "manager", "owner"] as const satisfies readonly Role[];
 /** Who works the kitchen board: start, ready and staff cancel. */
 export const KITCHEN_ROLES = ["barista", "cashier", "manager", "owner"] as const satisfies readonly Role[];
@@ -36,8 +37,8 @@ const AREA_RULES: { prefix: string; roles: readonly Role[] }[] = [
   { prefix: "/admin", roles: MANAGEMENT_ROLES },
   { prefix: "/staff", roles: STAFF_ROLES },
   { prefix: "/account", roles: ROLES },
-  { prefix: "/orders", roles: ROLES },
-  { prefix: "/wallet", roles: ROLES },
+  { prefix: "/orders", roles: CUSTOMER_ROLES },
+  { prefix: "/wallet", roles: CUSTOMER_ROLES },
   { prefix: "/notifications", roles: ROLES },
 ];
 

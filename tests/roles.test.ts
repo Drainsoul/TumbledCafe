@@ -32,12 +32,18 @@ describe("roles", () => {
     expect(routeAccess("/admin/products", "customer")).toBe("forbidden");
   });
 
-  it("keeps non-management staff out of admin", () => {
+  it("keeps non-management staff out of admin and all staff out of customer wallet/orders", () => {
     expect(routeAccess("/staff/pos", "cashier")).toBe("allow");
     expect(routeAccess("/admin", "cashier")).toBe("forbidden");
     expect(routeAccess("/admin", "rider")).toBe("forbidden");
     expect(routeAccess("/admin/staff", "manager")).toBe("allow");
     expect(routeAccess("/admin/staff", "owner")).toBe("allow");
+    expect(routeAccess("/wallet", "customer")).toBe("allow");
+    expect(routeAccess("/orders", "customer")).toBe("allow");
+    expect(routeAccess("/wallet", "cashier")).toBe("forbidden");
+    expect(routeAccess("/wallet", "manager")).toBe("forbidden");
+    expect(routeAccess("/wallet", "owner")).toBe("forbidden");
+    expect(routeAccess("/orders", "barista")).toBe("forbidden");
   });
 
   it("only allows same-site callback paths", () => {

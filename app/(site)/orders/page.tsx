@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ChevronRight, Receipt } from "lucide-react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { requireUserPage } from "@/lib/auth/guards";
+import { homeHrefForRole } from "@/lib/auth/nav";
+import { isStaff } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import type { Fulfillment, OrderStatus } from "@/lib/db/schema";
 import { formatPeso } from "@/lib/money";
@@ -46,6 +49,7 @@ export default function OrdersPage() {
 
 async function OrdersList() {
   const user = await requireUserPage("/orders");
+  if (isStaff(user.role)) redirect(homeHrefForRole(user.role));
   const orders = await listOrdersForCustomer(getDb(), user.id);
   if (orders.length === 0) {
     return (

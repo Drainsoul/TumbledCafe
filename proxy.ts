@@ -1,7 +1,8 @@
 import NextAuth from "next-auth";
 import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from "next/server";
 import { authConfig } from "@/auth.config";
-import { isRole, routeAccess } from "@/lib/auth/roles";
+import { homeHrefForRole } from "@/lib/auth/nav";
+import { isRole, isStaff, routeAccess } from "@/lib/auth/roles";
 
 const { auth } = NextAuth(authConfig);
 
@@ -20,7 +21,8 @@ const gate = auth((request) => {
     return NextResponse.redirect(login);
   }
   if (access === "forbidden") {
-    return NextResponse.redirect(new URL("/?denied=1", request.nextUrl));
+    const dest = isStaff(role) ? homeHrefForRole(role) : "/?denied=1";
+    return NextResponse.redirect(new URL(dest, request.nextUrl));
   }
 }) as unknown as NextMiddleware;
 

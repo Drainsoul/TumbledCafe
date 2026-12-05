@@ -4,7 +4,7 @@ import { AuthError } from "next-auth";
 import { z } from "zod";
 import { signIn, signOut } from "@/auth";
 import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
-import { safeCallbackPath } from "@/lib/auth/roles";
+import { routeAccess, safeCallbackPath } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import { ServiceError } from "@/lib/services/errors";
 import { registerCustomer } from "@/lib/services/users";
@@ -86,9 +86,10 @@ export async function demoLoginAction(prev: AuthFormState, formData: FormData): 
     return { message: "Unknown test account.", attempt };
   }
   const rawCallback = formData.get("callbackUrl");
+  const candidate = typeof rawCallback === "string" && rawCallback && rawCallback !== "/" ? safeCallbackPath(rawCallback) : null;
   const redirectTo =
-    typeof rawCallback === "string" && rawCallback && rawCallback !== "/"
-      ? safeCallbackPath(rawCallback)
+    candidate && routeAccess(candidate.split("?")[0] ?? candidate, account.role) === "allow"
+      ? candidate
       : account.defaultRedirect;
 
   try {
