@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import { notifications, users, walletTransactions } from "@/lib/db/schema";
 import { searchAccounts, topUpWallet } from "@/lib/services/topups";
+import { createUser } from "@/lib/services/users";
 import { topUpSchema } from "@/lib/validation/topups";
 import { setupCafe, type Cafe } from "./helpers/cafe";
 import { createTestDb } from "./helpers/db";
@@ -77,6 +78,13 @@ describe("searchAccounts", () => {
     expect(await searchAccounts(db, " c ")).toEqual([]);
     await db.update(users).set({ isActive: false }).where(eq(users.id, cafe.cara.id));
     expect(await searchAccounts(db, "cara")).toEqual([]);
+  });
+
+  it("treats % and _ in the query as plain characters", async () => {
+    await createUser(db, { email: "under_score@t.test", password: "brew12345", fullName: "Una Score" });
+    expect((await searchAccounts(db, "under_s")).map((a) => a.email)).toEqual(["under_score@t.test"]);
+    expect(await searchAccounts(db, "a_")).toEqual([]);
+    expect(await searchAccounts(db, "%%")).toEqual([]);
   });
 
   it("returns the balance and role", async () => {

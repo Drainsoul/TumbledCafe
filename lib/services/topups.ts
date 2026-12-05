@@ -22,7 +22,8 @@ export const TOPUP_MESSAGES = {
 export async function searchAccounts(db: Db, query: string): Promise<AccountHit[]> {
   const q = query.trim();
   if (q.length < 2) return [];
-  const like = `%${q.replace(/[\%_]/g, (c) => `\${c}`)}%`;
+  // Escape LIKE wildcards so "%" and "_" in a query match themselves.
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   return db
     .select({ id: users.id, fullName: users.fullName, email: users.email, role: users.role, walletBalanceCents: users.walletBalanceCents })
     .from(users)
