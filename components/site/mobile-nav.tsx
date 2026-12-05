@@ -30,7 +30,7 @@ function MobileNavView({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Main"
-      className="sticky bottom-0 z-40 flex border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="sticky bottom-0 z-40 flex print:hidden border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = pathname != null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
