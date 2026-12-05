@@ -9,6 +9,7 @@ import { publish } from "./server";
  */
 export async function publishOrderChange(change: OrderChange): Promise<void> {
   const sends = [publish(channels.kitchen, events.queueChanged, {})];
+  if (change.fulfillment === "delivery") sends.push(publish(channels.riders, events.queueChanged, {}));
   if (change.customerId) {
     sends.push(publish(channels.user(change.customerId), events.orderUpdated, { code: change.code }));
     if (change.notified) sends.push(publish(channels.user(change.customerId), events.notification, {}));
