@@ -44,6 +44,8 @@ export function RiderBoard({ initial }: { initial: RiderBoardData }) {
   // Bumped whenever a tap settles: a fetch that started before then may predate the change, so it's dropped.
   const epoch = useRef(0);
   const uid = useId();
+  // Where keyboard focus goes after a tap moved or removed the card that held it.
+  const focusAfter = useRef<string | null>(null);
 
   const refetch = useCallback(async () => {
     const startedAt = epoch.current;
@@ -69,6 +71,15 @@ export function RiderBoard({ initial }: { initial: RiderBoardData }) {
 
   const view = useMemo(() => applyRiderPending(board, pending, board.viewer.id), [board, pending]);
 
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (!target) return;
+    const el = document.getElementById(target);
+    if (!el) return;
+    focusAfter.current = null;
+    el.focus();
+  }, [view]);
+
   /** Run an action optimistically: show the move at once, then confirm with a refetch or roll back. */
   const mutate = useCallback(async (card: RiderCardData, move: RiderMove, run: () => Promise<ActionResult>) => {
     setPending((p) => new Map(p).set(card.id, move));
@@ -92,11 +103,15 @@ export function RiderBoard({ initial }: { initial: RiderBoardData }) {
 
   const runMove = useCallback(
     async (card: RiderCardData, action: Exclude<RiderAction, "cancel">) => {
+      const cardId = `delivery-card-${card.id}`;
+      // Follow the card as it moves (or returns, if refused); a delivered card is gone, so go to the list.
+      if (action !== "deliver") focusAfter.current = cardId;
       const result = await mutate(card, action, () => RUN[action]({ orderId: card.id }));
+      focusAfter.current = result.ok ? (action === "deliver" ? `${uid}-mine` : cardId) : action === "deliver" ? null : cardId;
       if (result.ok) toast.success(DONE[action](card.code));
       return result;
     },
-    [mutate],
+    [mutate, uid],
   );
 
   const onAction = useCallback(
@@ -119,11 +134,12 @@ export function RiderBoard({ initial }: { initial: RiderBoardData }) {
     async (card: RiderCardData, reason: string) => {
       const result = await mutate(card, "cancel", () => staffCancelAction({ orderId: card.id, reason }));
       if (!result.ok) return result.message;
+      focusAfter.current = `${uid}-mine`;
       setCancelling(null);
       toast.success(`${card.code} cancelled.`);
       return null;
     },
-    [mutate],
+    [mutate, uid],
   );
 
   const list = (cards: RiderCardData[], role: RiderCardRole, empty: string) =>
@@ -146,7 +162,7 @@ export function RiderBoard({ initial }: { initial: RiderBoardData }) {
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
         <section aria-labelledby={`${uid}-mine`} className="flex flex-col gap-3 rounded-lg bg-muted p-3">
-          <h2 id={`${uid}-mine`} className="text-lg font-extrabold">
+          <h2 id={`${uid}-mine`} tabIndex={-1} className="rounded-full text-lg font-extrabold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             My deliveries <span className="text-muted-foreground tabular-nums">({view.mine.length})</span>
           </h2>
           {list(view.mine, "mine", "No deliveries in hand.")}

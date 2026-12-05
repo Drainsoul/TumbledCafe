@@ -69,7 +69,12 @@ export const RiderCard = memo(function RiderCard({
   const secondary = actions.filter((a) => !a.main);
 
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card">
+    <article
+      id={`delivery-card-${card.id}`}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h3 id={headingId} className="text-2xl font-extrabold tabular-nums tracking-wide">
           {card.code}
@@ -128,6 +133,7 @@ export const RiderCard = memo(function RiderCard({
             <Button size="lg" className="w-full" disabled={busy} aria-busy={busy} onClick={() => onAction(card, main.action)}>
               {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
               {main.label}
+              <span className="visually-hidden"> {card.code}</span>
             </Button>
           )}
           {secondary.length > 0 && (
@@ -142,6 +148,7 @@ export const RiderCard = memo(function RiderCard({
                   onClick={() => onAction(card, a.action)}
                 >
                   {a.label}
+                  <span className="visually-hidden"> {card.code}</span>
                 </Button>
               ))}
             </div>
