@@ -4,28 +4,46 @@ import { useId, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ModalDialog } from "@/components/ui/modal-dialog";
-import type { KitchenOrder } from "@/lib/orders/lanes";
+import type { Order, OrderStatus } from "@/lib/db/schema";
 import { formatPeso } from "@/lib/money";
 
-const QUICK_REASONS = ["Out of an ingredient", "Customer asked", "Duplicate order"] as const;
+/** What the dialog needs to know about an order. Kitchen cards and rider cards both fit. */
+export type CancelSubject = {
+  id: string;
+  code: string;
+  displayName: string;
+  status: OrderStatus;
+  paymentMethod: Order["paymentMethod"];
+  paymentStatus: Order["paymentStatus"];
+  totalCents: number;
+};
 
-function refundLine(order: KitchenOrder): string {
+const QUICK_REASONS = ["Out of an ingredient", "Customer asked", "Duplicate order"] as const;
+const ON_THE_WAY_REASONS = ["Rider couldn't reach the customer", "Customer asked", "Order damaged"] as const;
+
+function stockLine(status: OrderStatus): string | null {
+  if (status === "placed") return null;
+  if (status === "out_for_delivery") return "The food has left, so stock isn't put back.";
+  return "Ingredients stay used: the kitchen already started it.";
+}
+
+function refundLine(order: CancelSubject): string {
   if (order.paymentStatus !== "paid") return "Nothing was paid, so there's nothing to refund.";
   if (order.paymentMethod === "wallet") return `${formatPeso(order.totalCents)} goes back to ${order.displayName}'s wallet.`;
   return `Hand back ${formatPeso(order.totalCents)} in cash.`;
 }
 
 /** Staff cancel: a required reason, what happens to the money, and whether the stock comes back. */
-export function CancelOrderDialog({
+export function CancelOrderDialog<T extends CancelSubject>({
   order,
   canHandleCash,
   onClose,
   onConfirm,
 }: {
-  order: KitchenOrder | null;
+  order: T | null;
   canHandleCash: boolean;
   onClose: () => void;
-  onConfirm: (order: KitchenOrder, reason: string) => Promise<string | null>;
+  onConfirm: (order: T, reason: string) => Promise<string | null>;
 }) {
   const uid = useId();
   return (
@@ -35,24 +53,26 @@ export function CancelOrderDialog({
   );
 }
 
-function Body({
+function Body<T extends CancelSubject>({
   order,
   uid,
   canHandleCash,
   onClose,
   onConfirm,
 }: {
-  order: KitchenOrder;
+  order: T;
   uid: string;
   canHandleCash: boolean;
   onClose: () => void;
-  onConfirm: (order: KitchenOrder, reason: string) => Promise<string | null>;
+  onConfirm: (order: T, reason: string) => Promise<string | null>;
 }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const paidCash = order.paymentMethod === "cash" && order.paymentStatus === "paid";
   const blocked = paidCash && !canHandleCash;
+  const stock = stockLine(order.status);
+  const quickReasons = order.status === "out_for_delivery" ? ON_THE_WAY_REASONS : QUICK_REASONS;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,7 +97,7 @@ function Body({
         ) : (
           <>
             <p className="font-bold">{refundLine(order)}</p>
-            {order.status !== "placed" && <p className="text-muted-foreground">Ingredients stay used: the kitchen already started it.</p>}
+            {stock && <p className="text-muted-foreground">{stock}</p>}
           </>
         )}
       </div>
@@ -89,7 +109,7 @@ function Body({
               Reason <span className="font-semibold text-muted-foreground">(the customer sees this)</span>
             </label>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Quick reasons">
-              {QUICK_REASONS.map((r) => (
+              {quickReasons.map((r) => (
                 <Button key={r} type="button" variant="secondary" size="sm" aria-pressed={reason === r} onClick={() => setReason(r)}>
                   {r}
                 </Button>
