@@ -25,7 +25,7 @@ function Pills<T extends string>({ legend, name, value, options, onChange }: { l
           <label
             key={o.value}
             className={cn(
-              "flex h-11 cursor-pointer items-center rounded-full border px-5 text-sm font-bold transition-colors duration-200 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+              "flex min-h-11 cursor-pointer items-center rounded-md border px-4 text-sm font-bold transition-colors duration-200 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
               value === o.value ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
             )}
           >
@@ -144,7 +144,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
 
   if (success) {
     return (
-      <section id="ticket" aria-labelledby={`${uid}-done`} className="flex flex-col items-start gap-3 rounded-lg bg-hero p-6 text-hero-foreground lg:sticky lg:top-4">
+      <section id="ticket" aria-labelledby={`${uid}-done`} className="flex scroll-mt-20 flex-col items-start gap-3 rounded-lg bg-hero p-6 text-hero-foreground lg:sticky lg:top-20">
         <CircleCheck className="size-8" aria-hidden="true" />
         <h2 id={`${uid}-done`} ref={successRef} tabIndex={-1} className="font-heading text-5xl tracking-wide outline-none">
           {success.order.code}
@@ -159,7 +159,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
   }
 
   return (
-    <form id="ticket" onSubmit={charge} noValidate aria-labelledby={`${uid}-title`} className="flex scroll-mt-4 flex-col gap-4 lg:sticky lg:top-4">
+    <form id="ticket" onSubmit={charge} noValidate aria-labelledby={`${uid}-title`} className="flex scroll-mt-20 flex-col gap-4 lg:sticky lg:top-20">
       <h2 id={`${uid}-title`} className="visually-hidden">
         Ticket
       </h2>
@@ -210,7 +210,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
               onChange={(e) => setTableId(e.target.value)}
               aria-invalid={fieldError("tableId") ? true : undefined}
               aria-describedby={fieldError("tableId") ? `${uid}-table-error` : undefined}
-              className="h-11 rounded-full border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="min-h-11 rounded-md border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <option value="">Choose a table</option>
               {tables.map((t) => (
@@ -253,7 +253,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
               }}
               aria-invalid={fieldError("payCode") ? true : undefined}
               aria-describedby={[`${uid}-code-hint`, fieldError("payCode") ? `${uid}-code-error` : ""].filter(Boolean).join(" ")}
-              className="h-12 w-44 rounded-full border border-input bg-card px-5 font-mono text-xl tracking-[0.4em] tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+              className="min-h-12 w-44 rounded-md border border-input bg-card px-4 font-mono text-xl tracking-[0.4em] tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
             />
             {fieldError("payCode") && (
               <p id={`${uid}-code-error`} className="text-sm font-semibold text-destructive">
@@ -276,7 +276,7 @@ export function PosTicket({ ticket, dispatch, tables }: { ticket: TicketLine[]; 
             autoComplete="off"
             aria-invalid={fieldError("name") ? true : undefined}
             aria-describedby={fieldError("name") ? `${uid}-name-error` : undefined}
-            className="h-11 rounded-full border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
+            className="min-h-11 rounded-md border border-input bg-card px-4 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive"
           />
           {fieldError("name") && (
             <p id={`${uid}-name-error`} className="text-sm font-semibold text-destructive">
