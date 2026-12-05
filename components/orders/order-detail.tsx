@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Check, CircleX, Wallet, Banknote } from "lucide-react";
+import { Bike, Check, CircleX, Wallet, Banknote } from "lucide-react";
 import type { Fulfillment, OrderStatus } from "@/lib/db/schema";
 import { formatPeso } from "@/lib/money";
+import { deliveryLine } from "@/lib/orders/status";
 import { pickupLabel } from "@/lib/slots";
 import type { OrderView } from "@/lib/services/orders";
 import { STORE } from "@/lib/store";
@@ -57,6 +58,7 @@ export function OrderDetail({ order, guest = false, now, live }: { order: OrderV
   const reached = steps.findIndex((s) => s.status === order.status);
   const cancelled = order.status === "cancelled";
   const unpaidCash = !cancelled && order.paymentMethod === "cash" && order.paymentStatus === "unpaid";
+  const riderLine = order.fulfillment === "delivery" ? deliveryLine(order, STORE.timeZone) : null;
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
@@ -124,6 +126,12 @@ export function OrderDetail({ order, guest = false, now, live }: { order: OrderV
               );
             })}
           </ol>
+        )}
+        {riderLine && (
+          <p className="mt-4 flex items-center gap-2 font-bold">
+            <Bike className="size-5 text-primary" aria-hidden="true" />
+            {riderLine}
+          </p>
         )}
         {!cancelled && <p className="mt-4 text-sm text-muted-foreground">This page updates by itself.</p>}
         {live && <div className="mt-4 flex flex-wrap gap-2 empty:hidden">{live}</div>}

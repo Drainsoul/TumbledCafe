@@ -1,5 +1,6 @@
 import type { Fulfillment, NotificationKind, OrderStatus } from "@/lib/db/schema";
 import { formatPeso } from "@/lib/money";
+import { formatClock, zonedParts } from "@/lib/slots";
 
 /** Pure order-status rules, shared by the server and the staff screens. */
 
@@ -17,6 +18,35 @@ const ADDRESS_LINE_MAX = 40;
 export function addressFirstLine(address: string): string {
   const line = address.split(/[,\n]/)[0].trim();
   return line.length > ADDRESS_LINE_MAX ? `${line.slice(0, ADDRESS_LINE_MAX - 1)}…` : line;
+}
+
+/**
+ * The delivery line under a customer's order steps: who's picking it up, when it left, when it
+ * arrived. Times are in store time. Null when there's nothing to add.
+ */
+export function deliveryLine(
+  order: { status: OrderStatus; riderFirstName: string | null; events: { status: OrderStatus; createdAt: Date }[] },
+  timeZone: string,
+): string | null {
+  const clock = (status: OrderStatus) => {
+    const at = order.events.find((e) => e.status === status)?.createdAt;
+    return at ? formatClock(zonedParts(at, timeZone).minutes) : null;
+  };
+  const rider = order.riderFirstName ?? "your rider";
+  switch (order.status) {
+    case "ready":
+      return order.riderFirstName ? `${order.riderFirstName} is picking up your order` : null;
+    case "out_for_delivery": {
+      const left = clock("out_for_delivery");
+      return left ? `On the way with ${rider} · left ${left}` : `On the way with ${rider}`;
+    }
+    case "delivered": {
+      const arrived = clock("delivered");
+      return arrived ? `Delivered at ${arrived}` : "Delivered";
+    }
+    default:
+      return null;
+  }
 }
 
 export const firstName = (fullName: string | null) => fullName?.trim().split(/\s+/)[0] || null;

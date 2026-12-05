@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { Db } from "@/lib/db";
-import { cafeTables, orderItems, orderStatusEvents, orders, type Order, type OrderStatus } from "@/lib/db/schema";
+import { cafeTables, orderItems, orderStatusEvents, orders, users, type Order, type OrderStatus } from "@/lib/db/schema";
+import { DELIVERY_NOTES, firstName } from "@/lib/orders/status";
 
 export type OrderView = {
   id: string;
@@ -17,6 +18,8 @@ export type OrderView = {
   paymentMethod: Order["paymentMethod"];
   paymentStatus: Order["paymentStatus"];
   cancelReason: string | null;
+  /** The delivery rider's first name, once someone has claimed it. Never their contact details. */
+  riderFirstName: string | null;
   subtotalCents: number;
   deliveryFeeCents: number;
   totalCents: number;
@@ -38,9 +41,10 @@ const GUEST_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 
 async function view(db: Db, where: ReturnType<typeof and>): Promise<OrderView | null> {
   const [row] = await db
-    .select({ order: orders, tableNumber: cafeTables.number })
+    .select({ order: orders, tableNumber: cafeTables.number, riderName: users.fullName })
     .from(orders)
     .leftJoin(cafeTables, eq(cafeTables.id, orders.tableId))
+    .leftJoin(users, eq(users.id, orders.riderId))
     .where(where)
     .limit(1);
   if (!row) return null;
@@ -60,7 +64,13 @@ async function view(db: Db, where: ReturnType<typeof and>): Promise<OrderView | 
     db
       .select({ status: orderStatusEvents.status, createdAt: orderStatusEvents.createdAt })
       .from(orderStatusEvents)
-      .where(eq(orderStatusEvents.orderId, o.id))
+      .where(
+        and(
+          eq(orderStatusEvents.orderId, o.id),
+          // Claim/release history isn't a step. NULL notes need their own test: NULL NOT IN (...) is never true.
+          or(isNull(orderStatusEvents.note), notInArray(orderStatusEvents.note, Object.values(DELIVERY_NOTES))),
+        ),
+      )
       .orderBy(asc(orderStatusEvents.createdAt)),
   ]);
   return {
@@ -78,6 +88,7 @@ async function view(db: Db, where: ReturnType<typeof and>): Promise<OrderView | 
     paymentMethod: o.paymentMethod,
     paymentStatus: o.paymentStatus,
     cancelReason: o.cancelReason,
+    riderFirstName: firstName(row.riderName),
     subtotalCents: o.subtotalCents,
     deliveryFeeCents: o.deliveryFeeCents,
     totalCents: o.totalCents,
