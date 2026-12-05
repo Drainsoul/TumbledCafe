@@ -59,5 +59,5 @@ export async function UserMenu() {
 
 /** Same footprint as the signed-out menu, so nothing shifts when it streams in. */
 export function UserMenuFallback() {
-  return <div className="h-11 w-24 rounded-full bg-muted" aria-hidden="true" />;
+  return <div className="h-11 w-40 rounded-md bg-muted" aria-hidden="true" />;
 }

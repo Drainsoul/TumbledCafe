@@ -53,15 +53,30 @@ async function Menu() {
 
 function MenuSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-6">
-      <div className="flex gap-2">
+    <div aria-hidden="true" className="flex flex-col gap-8">
+      <div className="flex gap-6 border-b border-border py-2.5">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="h-11 w-24 animate-pulse rounded-full bg-muted" />
+          <div key={i} className="h-6 w-16 animate-pulse rounded-sm bg-muted" />
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))] sm:gap-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="aspect-[4/5] animate-pulse rounded-lg bg-muted" />
+          <div key={i} className="flex flex-col gap-2">
+            <div className="aspect-[4/3] animate-pulse rounded-md bg-muted" />
+            <div className="h-4 w-3/4 animate-pulse rounded-sm bg-muted" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 md:gap-x-10">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-start justify-between gap-4 border-b border-border py-4">
+            <div className="flex flex-1 flex-col gap-2">
+              <div className="h-4 w-40 animate-pulse rounded-sm bg-muted" />
+              <div className="h-3.5 w-full animate-pulse rounded-sm bg-muted" />
+              <div className="h-4 w-14 animate-pulse rounded-sm bg-muted" />
+            </div>
+            <div className="size-[88px] shrink-0 animate-pulse rounded-md bg-muted sm:size-24" />
+          </div>
         ))}
       </div>
     </div>
