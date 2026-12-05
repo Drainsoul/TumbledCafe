@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import { notifications, orderStatusEvents, orders, stockMovements, walletTransactions } from "@/lib/db/schema";
 import { takenSlotCounts } from "@/lib/services/checkout";
-import { advanceOrderStatus, cancelOrder, markCashPaid } from "@/lib/services/operations";
+import { claimDelivery, pickUpDelivery } from "@/lib/services/delivery";
+import { CANCEL_MESSAGES, advanceOrderStatus, cancelOrder, markCashPaid } from "@/lib/services/operations";
 import { ENSAYMADA_CENTS, manila, setupCafe, type Cafe } from "./helpers/cafe";
 import { createTestDb } from "./helpers/db";
 
@@ -147,5 +148,59 @@ describe("guest cancel", () => {
       ok: false,
       message: "You've already paid, so ask at the counter to cancel.",
     });
+  });
+});
+
+describe("cancelling deliveries", () => {
+  async function onTheWay() {
+    const order = await cafe.readyDeliveryOrder();
+    await claimDelivery(db, { orderId: order.id }, cafe.rider);
+    await pickUpDelivery(db, { orderId: order.id }, cafe.rider);
+    return order;
+  }
+
+  it("a manager cancels an on-the-way delivery with a full refund and no stock back", async () => {
+    const order = await onTheWay();
+    const stock = await cafe.stockLeft();
+    const result = await cancelOrder(db, { orderId: order.id, reason: "Rider couldn't reach the customer" }, staff(cafe.manager));
+    expect(result).toMatchObject({ ok: true, refundedCents: ENSAYMADA_CENTS + 4900, change: { restoredStock: false, fulfillment: "delivery", notified: true } });
+    const after = await row(order.id);
+    expect([after.status, after.paymentStatus, after.riderId, after.claimedAt]).toEqual(["cancelled", "refunded", null, null]);
+    expect(await cafe.balance(cafe.cara.id)).toBe(START);
+    expect(await cafe.stockLeft()).toBe(stock);
+    expect(await cancelMovements(order.id)).toEqual([]);
+  });
+
+  it("a rider or barista can't cancel an on-the-way order", async () => {
+    const order = await onTheWay();
+    expect(await cancelOrder(db, { orderId: order.id, reason: "Customer asked" }, staff(cafe.barista))).toEqual({ ok: false, message: CANCEL_MESSAGES.onTheWay });
+    expect(await cancelOrder(db, { orderId: order.id, reason: "Customer asked" }, staff(cafe.cashier))).toEqual({ ok: false, message: CANCEL_MESSAGES.onTheWay });
+    expect(await cancelOrder(db, { orderId: order.id, reason: "Customer asked" }, staff(cafe.rider))).toEqual({ ok: false, message: CANCEL_MESSAGES.onTheWay });
+    expect(CANCEL_MESSAGES.onTheWay).toBe("This order is already on the way. Ask a manager to cancel it.");
+    expect((await row(order.id)).status).toBe("out_for_delivery");
+  });
+
+  it("a manager still needs a reason", async () => {
+    const order = await onTheWay();
+    expect(await cancelOrder(db, { orderId: order.id }, staff(cafe.manager))).toEqual({ ok: false, message: CANCEL_MESSAGES.reason });
+  });
+
+  it("the customer can't cancel an on-the-way order", async () => {
+    const order = await onTheWay();
+    expect(await cancelOrder(db, { code: order.code }, customer())).toEqual({ ok: false, message: CANCEL_MESSAGES.started });
+  });
+
+  it("a delivered order stays complete", async () => {
+    const order = await onTheWay();
+    await db.update(orders).set({ status: "delivered" }).where(eq(orders.id, order.id));
+    expect(await cancelOrder(db, { orderId: order.id, reason: "Customer asked" }, staff(cafe.manager))).toEqual({ ok: false, message: CANCEL_MESSAGES.complete });
+  });
+
+  it("cancelling a claimed ready delivery clears the rider", async () => {
+    const order = await cafe.readyDeliveryOrder();
+    await claimDelivery(db, { orderId: order.id }, cafe.rider);
+    expect((await cancelOrder(db, { orderId: order.id, reason: "Customer asked" }, staff(cafe.cashier))).ok).toBe(true);
+    const after = await row(order.id);
+    expect([after.status, after.riderId, after.claimedAt]).toEqual(["cancelled", null, null]);
   });
 });

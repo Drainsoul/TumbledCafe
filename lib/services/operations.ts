@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
 import { cafeTables, orderStatusEvents, orders, users, walletTransactions, type Fulfillment, type Order, type OrderStatus } from "@/lib/db/schema";
-import { CASH_ROLES, KITCHEN_ROLES, hasRole, type Role } from "@/lib/auth/roles";
+import { CASH_ROLES, KITCHEN_ROLES, MANAGEMENT_ROLES, hasRole, type Role } from "@/lib/auth/roles";
 import { STATUS_LABELS, isActiveStatus, isHandOver, nextStatus, notificationFor, type NotificationChange } from "@/lib/orders/status";
 import { restoreStockForOrder } from "./inventory";
 import { addNotification } from "./notifications";
@@ -150,6 +150,7 @@ export const CANCEL_MESSAGES = {
   baristaCash: "Ask a cashier to cancel: the cash needs handing back.",
   complete: "This order is already complete.",
   cancelled: "This order is already cancelled.",
+  onTheWay: "This order is already on the way. Ask a manager to cancel it.",
 } as const;
 
 export const STAFF_REASON = { min: 3, max: 200 } as const;
@@ -173,6 +174,12 @@ async function findOrderId(db: Db, input: { orderId?: string; code?: string }, b
 /** Re-check who may cancel against the locked row. Returns a refusal message, or null when allowed. */
 function cancelRefusal(order: Order, by: Canceller, reason: string | undefined): string | null {
   if (order.status === "cancelled") return CANCEL_MESSAGES.cancelled;
+  if (order.status === "out_for_delivery") {
+    // The food has left: only management may call it off (a rider who can't reach the customer).
+    if (by.kind !== "staff") return CANCEL_MESSAGES.started;
+    if (!hasRole(by.staff.role, MANAGEMENT_ROLES)) return CANCEL_MESSAGES.onTheWay;
+    return !reason || reason.length < STAFF_REASON.min ? CANCEL_MESSAGES.reason : null;
+  }
   if (!isActiveStatus(order.status)) return CANCEL_MESSAGES.complete;
   const paidCash = order.paymentMethod === "cash" && order.paymentStatus === "paid";
   if (by.kind === "staff") {
@@ -233,7 +240,7 @@ export async function cancelOrder(db: Db, input: { orderId?: string; code?: stri
 
     await tx
       .update(orders)
-      .set({ status: "cancelled", paymentStatus, cancelReason: reason ?? null, cancelledById: byUserId })
+      .set({ status: "cancelled", paymentStatus, cancelReason: reason ?? null, cancelledById: byUserId, riderId: null, claimedAt: null })
       .where(eq(orders.id, order.id));
     await tx.insert(orderStatusEvents).values({ orderId: order.id, status: "cancelled", byUserId, note: reason ?? null });
 
