@@ -47,12 +47,13 @@ async function Week({ searchParams }: { searchParams: PageProps<"/admin/shifts">
     byDay.set(key, [...(byDay.get(key) ?? []), s]);
   }
   const todayKey = isoDate(today);
+  const defaultDate = days.some((d) => isoDate(d) === todayKey) ? todayKey : isoDate(days[0]);
   const weekLink = (d: typeof monday) => `/admin/shifts?week=${isoDate(d)}`;
   const navLink = cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline");
 
   return (
     <div className="flex flex-col gap-6">
-      <ShiftForm staff={schedulable} defaultDate={todayKey} />
+      <ShiftForm key={defaultDate} staff={schedulable} defaultDate={defaultDate} />
 
       <nav aria-label="Weeks" className="flex flex-wrap items-center gap-2">
         <Link href={weekLink(addDays(monday, -7))} className={navLink}>

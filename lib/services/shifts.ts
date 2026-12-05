@@ -79,13 +79,18 @@ export async function addShift(db: Db, input: ShiftInput, actor: Staff, now = ne
 export async function deleteShift(db: Db, shiftId: string, actor: Staff, now = new Date()): Promise<{ ok: true } | { ok: false; message: string }> {
   return db.transaction(async (tx) => {
     const [shift] = await tx
-      .select({ id: staffShifts.id, startsAt: staffShifts.startsAt, userId: users.id, role: users.role })
+      .select({ id: staffShifts.id, startsAt: staffShifts.startsAt, userId: staffShifts.userId })
       .from(staffShifts)
-      .innerJoin(users, eq(users.id, staffShifts.userId))
       .where(eq(staffShifts.id, shiftId))
-      .for("update", { of: staffShifts });
+      .for("update");
     if (!shift) return { ok: false as const, message: SHIFT_MESSAGES.missing };
-    if (!canSchedule(actor, { id: shift.userId, role: shift.role })) return { ok: false as const, message: SHIFT_MESSAGES.notAllowed };
+    // Lock the person row FOR SHARE so a concurrent promotion can't race canSchedule.
+    const [person] = await tx
+      .select({ id: users.id, role: users.role })
+      .from(users)
+      .where(eq(users.id, shift.userId))
+      .for("share");
+    if (!person || !canSchedule(actor, person)) return { ok: false as const, message: SHIFT_MESSAGES.notAllowed };
     if (shift.startsAt <= now) return { ok: false as const, message: SHIFT_MESSAGES.started };
     await tx.delete(staffShifts).where(eq(staffShifts.id, shift.id));
     return { ok: true as const };

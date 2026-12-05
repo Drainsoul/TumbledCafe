@@ -28,8 +28,8 @@ export async function salesByDay(db: Db, range: ReportRange): Promise<DaySales[]
     .select({
       day: orderDay,
       orders: sql<number>`count(*)::int`,
-      salesCents: sql<number>`coalesce(sum(${orders.totalCents}), 0)::int`,
-      deliveryFeeCents: sql<number>`coalesce(sum(${orders.deliveryFeeCents}), 0)::int`,
+      salesCents: sql<string>`coalesce(sum(${orders.totalCents}), 0)::bigint`,
+      deliveryFeeCents: sql<string>`coalesce(sum(${orders.deliveryFeeCents}), 0)::bigint`,
     })
     .from(orders)
     .where(counted(range))
@@ -43,15 +43,16 @@ export async function salesByDay(db: Db, range: ReportRange): Promise<DaySales[]
 
 /** Best sellers among the counted orders, by quantity, then revenue. */
 export async function topProducts(db: Db, range: ReportRange, limit = 10): Promise<TopProduct[]> {
-  const quantity = sql<number>`sum(${orderItems.quantity})::int`;
-  const revenue = sql<number>`sum(${orderItems.lineTotalCents})::int`;
+  const quantity = sql<string>`sum(${orderItems.quantity})::bigint`;
+  const revenue = sql<string>`sum(${orderItems.lineTotalCents})::bigint`;
+  const name = sql<string>`max(${orderItems.productName})`;
   const rows = await db
-    .select({ productId: orderItems.productId, name: sql<string>`max(${orderItems.productName})`, quantity, revenueCents: revenue })
+    .select({ productId: orderItems.productId, name, quantity, revenueCents: revenue })
     .from(orderItems)
     .innerJoin(orders, eq(orders.id, orderItems.orderId))
     .where(counted(range))
     .groupBy(orderItems.productId)
-    .orderBy(desc(quantity), desc(revenue))
+    .orderBy(desc(quantity), desc(revenue), asc(name))
     .limit(limit);
   return rows.map((r) => ({ ...r, quantity: Number(r.quantity), revenueCents: Number(r.revenueCents) }));
 }
@@ -59,7 +60,7 @@ export async function topProducts(db: Db, range: ReportRange, limit = 10): Promi
 /** Per storeroom item: used by orders (net of stock put back by cancellations), wasted and restocked. */
 export async function stockUsage(db: Db, range: ReportRange): Promise<StockUse[]> {
   const { start, end } = rangeBounds(range, STORE.timeZone);
-  const sumFor = (reason: string) => sql<number>`coalesce(sum(${stockMovements.delta}) filter (where ${stockMovements.reason} = ${reason}), 0)::int`;
+  const sumFor = (reason: string) => sql<string>`coalesce(sum(${stockMovements.delta}) filter (where ${stockMovements.reason} = ${reason}), 0)::bigint`;
   const rows = await db
     .select({
       itemId: inventoryItems.id,

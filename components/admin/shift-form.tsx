@@ -12,7 +12,7 @@ import type { AdminFormState } from "@/lib/admin/form-state";
 
 const initialState: AdminFormState = { attempt: 0 };
 const control =
-  "h-11 w-full min-w-0 rounded-full border border-input bg-card px-4 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
+  "h-11 w-full min-w-0 rounded-md border border-input bg-card px-3.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: React.ReactNode }) {
   return (
