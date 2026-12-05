@@ -79,6 +79,11 @@ test.describe("Tumbled Cafe core E2E flows", () => {
     await page.goto("/admin");
     await expect(page).not.toHaveURL(/\/admin$/);
 
+    // Log out before switching to Owner (signed-in users hitting /login are redirected to their workspace).
+    await page.goto("/account");
+    await page.getByRole("button", { name: /Log out/i }).click();
+    await page.waitForURL((url) => url.pathname === "/");
+
     // Owner lands on /admin and can open wallets & reports.
     await loginAsTestAccount(page, "owner@tumbled.test");
     await expect(page).toHaveURL(/\/admin/);

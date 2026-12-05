@@ -14,10 +14,21 @@ const { auth } = NextAuth(authConfig);
 // route-handler signature, so it is typed here as Next's middleware.
 const gate = auth((request) => {
   const role = isRole(request.auth?.user?.role) ? request.auth.user.role : null;
-  const access = routeAccess(request.nextUrl.pathname, role);
+  const pathname = request.nextUrl.pathname;
+
+  if (pathname === "/login" || pathname === "/signup") {
+    if (role) {
+      return NextResponse.redirect(new URL(homeHrefForRole(role), request.nextUrl));
+    }
+    const res = NextResponse.next();
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
+
+  const access = routeAccess(pathname, role);
   if (access === "login") {
     const login = new URL("/login", request.nextUrl);
-    login.searchParams.set("callbackUrl", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    login.searchParams.set("callbackUrl", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);
   }
   if (access === "forbidden") {
@@ -32,5 +43,5 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ["/account/:path*", "/orders/:path*", "/wallet/:path*", "/notifications/:path*", "/staff/:path*", "/admin/:path*"],
+  matcher: ["/login", "/signup", "/account/:path*", "/orders/:path*", "/wallet/:path*", "/notifications/:path*", "/staff/:path*", "/admin/:path*"],
 };
