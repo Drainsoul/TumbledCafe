@@ -1,0 +1,12 @@
+.pglite
+.superpowers
+.playwright-mcp
+.uploads
+test-results
+playwright-report
+docs/superpowers
+design-system
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+State.md
