@@ -32,6 +32,7 @@ export async function setupCafe(db: Db) {
   const rider = await user("rider@t.test", "Rex Rider", "rider");
   const rider2 = await user("rider2@t.test", "Rhea Two", "rider");
   const manager = await user("manager@t.test", "Mia Manager", "manager");
+  const owner = await user("olly.owner@t.test", "Olly Owner", "owner");
   const staff = (u: { id: string; role: Staff["role"] }): Staff => ({ id: u.id, role: u.role });
 
   const categoryId = (await createCategory(db, { name: "Pastries", sortOrder: 0 })).id;
@@ -73,6 +74,7 @@ export async function setupCafe(db: Db) {
     rider: staff(rider),
     rider2: staff(rider2),
     manager: staff(manager),
+    owner: staff(owner),
     ensaymada,
     itemId: item.id,
     line,

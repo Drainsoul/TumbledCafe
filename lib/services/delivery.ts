@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
 import { orderStatusEvents, orders, users, type Order } from "@/lib/db/schema";
 import { MANAGEMENT_ROLES, RIDER_ROLES, hasRole } from "@/lib/auth/roles";
 import { DELIVERY_NOTES, firstName } from "@/lib/orders/status";
-import { OP_MESSAGES, changeOf, fail, lockOrder, moved, notifyCustomer, type OpResult, type Staff } from "./operations";
+import { OP_MESSAGES, changeOf, fail, lockOrder, moved, notifyCustomer, type OpResult, type OrderChange, type Staff } from "./operations";
 
 /**
  * The rider's job. "Claimed" isn't a status: a claimed order is still `ready`, with `rider_id`
@@ -98,3 +98,30 @@ export const pickUpDelivery = (db: Db, input: Input, staff: Staff) => move(db, i
 
 /** The holder (or management, to close a stuck delivery) hands it over: on the way → delivered. */
 export const markDelivered = (db: Db, input: Input, staff: Staff) => move(db, input, staff, "out_for_delivery", true);
+
+/**
+ * Hand back everything a rider holds, before they're deactivated or moved to another role.
+ * Decides on locked rows in one query, so a pickup committing meanwhile can't be missed:
+ * refuses while any delivery is on the way, otherwise releases the claimed ready ones.
+ */
+export async function releaseRiderWork(
+  tx: DbTx,
+  riderId: string,
+  actor: Staff,
+): Promise<{ ok: true; changes: OrderChange[] } | { ok: false; count: number }> {
+  const held = await tx
+    .select()
+    .from(orders)
+    .where(and(eq(orders.riderId, riderId), inArray(orders.status, ["ready", "out_for_delivery"])))
+    .orderBy(asc(orders.id))
+    .for("update");
+  const onTheWay = held.filter((o) => o.status === "out_for_delivery").length;
+  if (onTheWay > 0) return { ok: false, count: onTheWay };
+  const changes: OrderChange[] = [];
+  for (const order of held) {
+    await tx.update(orders).set({ riderId: null, claimedAt: null }).where(eq(orders.id, order.id));
+    await tx.insert(orderStatusEvents).values({ orderId: order.id, status: "ready", byUserId: actor.id, note: DELIVERY_NOTES.released });
+    changes.push(changeOf(order, false));
+  }
+  return { ok: true, changes };
+}
