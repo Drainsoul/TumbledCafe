@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Boxes, CircleCheck, Coffee, LayoutList, QrCode, Settings, TriangleAlert, Users, Wallet } from "lucide-react";
+import { Boxes, CalendarDays, ChartColumn, CircleCheck, Coffee, LayoutList, QrCode, Settings, TriangleAlert, Users, Wallet } from "lucide-react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireRolePage } from "@/lib/auth/guards";
 import { MANAGEMENT_ROLES, hasRole, type Role } from "@/lib/auth/roles";
@@ -14,10 +14,12 @@ const AREAS: { title: string; body: string; roles: readonly Role[]; icon: typeof
   { title: "Products", body: "Menu items, options, photos and what's sold out.", roles: MANAGEMENT_ROLES, icon: Coffee, href: "/admin/products" },
   { title: "Categories", body: "Menu sections and their order.", roles: MANAGEMENT_ROLES, icon: LayoutList, href: "/admin/categories" },
   { title: "Inventory", body: "Stock, recipes, restocks and low-stock alerts.", roles: MANAGEMENT_ROLES, icon: Boxes, href: "/admin/inventory" },
-  { title: "Staff", body: "Accounts, roles and shifts.", roles: MANAGEMENT_ROLES, icon: Users, arrives: "M7" },
-  { title: "Tables & QR codes", body: "Table numbers and printable QR codes.", roles: MANAGEMENT_ROLES, icon: QrCode, arrives: "M7" },
-  { title: "Store settings", body: "Hours, pickup slots and the delivery fee.", roles: MANAGEMENT_ROLES, icon: Settings, arrives: "M7" },
-  { title: "Wallet top-ups", body: "Add test credit to customer wallets.", roles: ["owner"], icon: Wallet, arrives: "M7" },
+  { title: "Staff", body: "Accounts, roles and passwords.", roles: MANAGEMENT_ROLES, icon: Users, href: "/admin/staff" },
+  { title: "Tables & QR codes", body: "Table numbers and printable QR codes.", roles: MANAGEMENT_ROLES, icon: QrCode, href: "/admin/tables" },
+  { title: "Store settings", body: "Hours, pickup slots and the delivery fee.", roles: MANAGEMENT_ROLES, icon: Settings, href: "/admin/settings" },
+  { title: "Wallet top-ups", body: "Add test credit to any wallet.", roles: ["owner"], icon: Wallet, href: "/admin/wallets" },
+  { title: "Shifts", body: "Who's working when.", roles: MANAGEMENT_ROLES, icon: CalendarDays, arrives: "M7b" },
+  { title: "Reports", body: "Sales by day, top products and stock usage.", roles: MANAGEMENT_ROLES, icon: ChartColumn, arrives: "M7b" },
 ];
 
 export default function AdminPage() {

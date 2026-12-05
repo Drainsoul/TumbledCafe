@@ -10,6 +10,9 @@ const LINKS = [
   { href: "/admin/products", label: "Products" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/inventory", label: "Inventory" },
+  { href: "/admin/staff", label: "Staff" },
+  { href: "/admin/tables", label: "Tables" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 /** Tabs across the admin area. Links render at once; the active tab streams in (usePathname needs <Suspense>). */
