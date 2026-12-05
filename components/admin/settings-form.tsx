@@ -127,13 +127,14 @@ export function SettingsForm({ initial }: { initial: Initial }) {
                   className="size-5 shrink-0 cursor-pointer accent-primary"
                 />
                 <label htmlFor={`${uid}-closed-${d}`} className="inline-flex min-h-11 cursor-pointer items-center pr-2 text-sm font-semibold">
-                  Closed
+                  Closed<span className="visually-hidden"> on {WEEKDAYS[d]}</span>
                 </label>
               </div>
               {(["open", "close"] as const).map((edge) => (
                 <div key={edge} className="flex flex-col gap-1.5 sm:row-start-2">
                   <label htmlFor={`${uid}-${edge}-${d}`} className="text-sm font-bold">
                     {edge === "open" ? "Opens" : "Closes"}
+                    <span className="visually-hidden"> on {WEEKDAYS[d]}</span>
                   </label>
                   <input
                     id={`${uid}-${edge}-${d}`}
