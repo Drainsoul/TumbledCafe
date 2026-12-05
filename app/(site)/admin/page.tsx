@@ -18,8 +18,8 @@ const AREAS: { title: string; body: string; roles: readonly Role[]; icon: typeof
   { title: "Tables & QR codes", body: "Table numbers and printable QR codes.", roles: MANAGEMENT_ROLES, icon: QrCode, href: "/admin/tables" },
   { title: "Store settings", body: "Hours, pickup slots and the delivery fee.", roles: MANAGEMENT_ROLES, icon: Settings, href: "/admin/settings" },
   { title: "Wallet top-ups", body: "Add test credit to any wallet.", roles: ["owner"], icon: Wallet, href: "/admin/wallets" },
-  { title: "Shifts", body: "Who's working when.", roles: MANAGEMENT_ROLES, icon: CalendarDays, arrives: "M7b" },
-  { title: "Reports", body: "Sales by day, top products and stock usage.", roles: MANAGEMENT_ROLES, icon: ChartColumn, arrives: "M7b" },
+  { title: "Shifts", body: "Who's working when.", roles: MANAGEMENT_ROLES, icon: CalendarDays, href: "/admin/shifts" },
+  { title: "Reports", body: "Sales by day, top products and stock usage.", roles: MANAGEMENT_ROLES, icon: ChartColumn, href: "/admin/reports" },
 ];
 
 export default function AdminPage() {
