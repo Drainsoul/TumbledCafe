@@ -121,6 +121,8 @@ Managers and the owner open **Admin** from the header.
 | `/admin/tables` | Manager, owner | Add, deactivate or reactivate tables. **Rotate QR** gives a table a new code, and the old printed one stops working. **Print** shows the QR cards ready to print. |
 | `/admin/staff` | Manager, owner | Create staff accounts, change a name or role, set a new password, deactivate or reactivate. Managers manage cashiers, baristas and riders; the owner also manages managers. Nobody changes their own account here. |
 | `/admin/wallets` | Owner | Find any account and add test credit with a note. The account holder gets a notification. |
+| `/admin/shifts` | Manager, owner | A week of shifts (Monday to Sunday, store time). Add a shift, remove one that hasn't started. Shifts are a schedule only: they don't change what anyone can do. Staff see their next shifts on **Staff**. |
+| `/admin/reports` | Manager, owner | Sales by day (with a chart), top products and stock usage for today, the last 7 or 30 days, or custom dates (up to 92 days). A sale is an order that's paid and not cancelled, counted on the store-time day it was placed. |
 
 - Accounts and tables are deactivated, never deleted, so order history stays.
 - Deactivating someone, or moving them to a lower role, takes effect on their next request. A promotion shows up after they log in again. A new password doesn't sign out devices already in use; deactivate the account to cut access at once.
