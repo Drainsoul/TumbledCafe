@@ -1,8 +1,11 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db } from "@/lib/db";
 import { cafeTables, orderItems, orders, users, type StoreSettings } from "@/lib/db/schema";
 import type { KitchenOrder } from "@/lib/orders/lanes";
 import { ACTIVE_STATUSES, firstName, type ActiveStatus } from "@/lib/orders/status";
+
+const riders = alias(users, "riders");
 
 /** Every order the kitchen still has to deal with, as board cards. Never includes addresses, phones or emails. */
 export async function listKitchenOrders(db: Db, settings: Pick<StoreSettings, "prepLeadMinutes">): Promise<KitchenOrder[]> {
@@ -21,10 +24,12 @@ export async function listKitchenOrders(db: Db, settings: Pick<StoreSettings, "p
       paymentMethod: orders.paymentMethod,
       paymentStatus: orders.paymentStatus,
       totalCents: orders.totalCents,
+      riderName: riders.fullName,
     })
     .from(orders)
     .leftJoin(cafeTables, eq(cafeTables.id, orders.tableId))
     .leftJoin(users, eq(users.id, orders.customerId))
+    .leftJoin(riders, eq(riders.id, orders.riderId))
     .where(inArray(orders.status, [...ACTIVE_STATUSES]))
     .orderBy(asc(orders.createdAt));
   if (rows.length === 0) return [];
@@ -57,5 +62,6 @@ export async function listKitchenOrders(db: Db, settings: Pick<StoreSettings, "p
     paymentStatus: r.paymentStatus,
     totalCents: r.totalCents,
     items: itemsByOrder.get(r.id) ?? [],
+    riderName: firstName(r.riderName),
   }));
 }

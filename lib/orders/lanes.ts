@@ -18,6 +18,8 @@ export type KitchenOrder = {
   paymentStatus: Order["paymentStatus"];
   totalCents: number;
   items: { name: string; optionSummary: string; quantity: number }[];
+  /** First name of the rider who claimed a ready delivery, else null. */
+  riderName: string | null;
 };
 
 export const LANES = ["later", "new", "preparing", "ready"] as const;

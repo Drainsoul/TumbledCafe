@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import { assignLanes, type KitchenOrder } from "@/lib/orders/lanes";
+import { claimDelivery } from "@/lib/services/delivery";
 import { advanceOrderStatus, cancelOrder } from "@/lib/services/operations";
 import { createPayCode } from "@/lib/services/pay-codes";
 import { placePosOrder } from "@/lib/services/pos";
@@ -21,6 +22,7 @@ const KEYS = [
   "paymentMethod",
   "paymentStatus",
   "pickupSlotAt",
+  "riderName",
   "status",
   "tableNumber",
   "totalCents",
@@ -41,6 +43,7 @@ const card = (over: Partial<KitchenOrder>): KitchenOrder => ({
   paymentStatus: "paid",
   totalCents: 100,
   items: [],
+  riderName: null,
   ...over,
 });
 
@@ -116,5 +119,26 @@ describe("listKitchenOrders", () => {
       dueAt: manila("2026-12-03T10:30:00").toISOString(),
     });
     for (const order of list) expect(Object.keys(order).sort()).toEqual(KEYS);
+  });
+});
+
+describe("listKitchenOrders and riders", () => {
+  let db: Db;
+  let close: () => Promise<void>;
+  let cafe: Cafe;
+  beforeEach(async () => {
+    ({ db, close } = await createTestDb());
+    cafe = await setupCafe(db);
+  });
+  afterEach(async () => {
+    await close();
+  });
+
+  it("shows who claimed a ready delivery", async () => {
+    const order = await cafe.readyDeliveryOrder();
+    const settings = { prepLeadMinutes: 30 };
+    expect((await listKitchenOrders(db, settings)).find((o) => o.id === order.id)?.riderName).toBeNull();
+    await claimDelivery(db, { orderId: order.id }, cafe.rider);
+    expect((await listKitchenOrders(db, settings)).find((o) => o.id === order.id)?.riderName).toBe("Rex");
   });
 });

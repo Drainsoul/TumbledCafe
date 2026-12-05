@@ -17,6 +17,7 @@ const card = (id: string, status: KitchenOrder["status"]): KitchenOrder => ({
   paymentStatus: "paid",
   totalCents: 100,
   items: [],
+  riderName: null,
 });
 
 describe("applyPending", () => {

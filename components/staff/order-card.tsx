@@ -36,7 +36,7 @@ function primary(order: KitchenOrder, canHandOver: boolean): { action: CardActio
   const unpaidCash = order.paymentMethod === "cash" && order.paymentStatus === "unpaid";
   if (order.status === "placed") return { action: "advance", label: "Start" };
   if (order.status === "preparing") return { action: "advance", label: "Ready" };
-  if (order.fulfillment === "delivery") return { note: "Waiting for a rider" };
+  if (order.fulfillment === "delivery") return { note: order.riderName ? `${order.riderName} is picking up` : "Waiting for a rider" };
   if (!canHandOver) return { note: "Waiting for handover" };
   if (unpaidCash) return { action: "collect", label: `Collect ${formatPeso(order.totalCents)} and hand over` };
   return { action: "advance", label: "Hand over" };
