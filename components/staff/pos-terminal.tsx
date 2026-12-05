@@ -54,7 +54,7 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search the menu"
               enterKeyHint="search"
-              className="h-11 w-full rounded-full border border-input bg-card pr-4 pl-10 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-11 w-full rounded-md border border-input bg-card pr-4 pl-10 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
           </label>
         </div>
@@ -66,7 +66,7 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
               aria-pressed={category === c.slug}
               onClick={() => setCategory(c.slug)}
               className={cn(
-                "h-11 shrink-0 cursor-pointer rounded-full border px-4 text-sm font-bold transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "h-11 shrink-0 cursor-pointer rounded-md border px-4 text-sm font-bold transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 category === c.slug ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
               )}
             >
@@ -92,7 +92,7 @@ export function PosTerminal({ menu, tables }: { menu: MenuCategory[]; tables: Po
                     <span className="line-clamp-2 font-extrabold leading-snug">{p.name}</span>
                     <span className="flex items-center justify-between gap-2 text-sm">
                       <span className="font-bold tabular-nums">{formatPesoShort(p.priceCents)}</span>
-                      <span className="text-muted-foreground">{soldOut ? "Sold out" : p.optionGroups.length > 0 ? "Options" : ""}</span>
+                      {soldOut && <span className="text-xs font-semibold text-muted-foreground">Sold out</span>}
                     </span>
                   </button>
                 </li>
