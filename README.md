@@ -112,6 +112,21 @@ Staff open their screens from **Staff**, or the Kitchen, POS and Deliveries shor
 2. As the barista, open `/staff/kitchen` and tap Start, then Ready.
 3. As the rider, open `/staff/rider`, then tap Claim, Picked up and Delivered. Watch the customer's order page and bell.
 
+### Admin
+Managers and the owner open **Admin** from the header.
+
+| Screen | Who | What it does |
+|---|---|---|
+| `/admin/settings` | Manager, owner | Opening hours per weekday, pickup slot length, prep time, days ahead, orders per slot, delivery fee, and a "Taking orders" switch. The switch pauses online and table orders; counter sales at the POS still work. |
+| `/admin/tables` | Manager, owner | Add, deactivate or reactivate tables. **Rotate QR** gives a table a new code, and the old printed one stops working. **Print** shows the QR cards ready to print. |
+| `/admin/staff` | Manager, owner | Create staff accounts, change a name or role, set a new password, deactivate or reactivate. Managers manage cashiers, baristas and riders; the owner also manages managers. Nobody changes their own account here. |
+| `/admin/wallets` | Owner | Find any account and add test credit with a note. The account holder gets a notification. |
+
+- Accounts and tables are deactivated, never deleted, so order history stays.
+- Deactivating someone, or moving them to a lower role, takes effect on their next request. A promotion shows up after they log in again. A new password doesn't sign out devices already in use; deactivate the account to cut access at once.
+- A rider can't be deactivated or moved to another role while a delivery is on the way. Deliveries they've claimed but not picked up go back to **Ready to claim**.
+- Staff accounts start with a ₱0 wallet. Top-ups are ₱1–₱50,000 each, and a double-submitted top-up is credited once.
+
 ## Scripts
 | Command | What it does |
 |---|---|
