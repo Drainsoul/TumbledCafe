@@ -1,18 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Serif_Display, Nunito } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
-const nunito = Nunito({
-  variable: "--font-nunito",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-sans-face",
   subsets: ["latin"],
-  weight: ["400", "600", "700", "800"],
 });
 
-const dmSerif = DM_Serif_Display({
-  variable: "--font-dm-serif",
+const fraunces = Fraunces({
+  variable: "--font-heading-face",
   subsets: ["latin"],
-  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -22,15 +20,21 @@ export const metadata: Metadata = {
   },
   description:
     "Order coffee, tea, pastries and meals from Tumbled Cafe for delivery, pickup or at your table. A demo store: no real payments.",
+  openGraph: {
+    title: "Tumbled Cafe",
+    description: "Order coffee, tea, pastries and meals for delivery, pickup or at your table.",
+    type: "website",
+    siteName: "Tumbled Cafe",
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#3b2416",
+  themeColor: "#b84326",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${nunito.variable} ${dmSerif.variable} h-full antialiased`}>
+    <html lang="en" className={`${jakarta.variable} ${fraunces.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         {children}
         <Toaster position="top-center" />

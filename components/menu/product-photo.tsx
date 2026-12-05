@@ -10,6 +10,7 @@ export function ProductPhoto({
   sizes,
   eager = false,
   className,
+  imgClassName,
 }: {
   imageKey: string | null;
   name: string;
@@ -17,6 +18,7 @@ export function ProductPhoto({
   /** Top-of-menu cards only: load at once with high priority. */
   eager?: boolean;
   className?: string;
+  imgClassName?: string;
 }) {
   const src = imageUrl(imageKey);
   return (
@@ -27,7 +29,7 @@ export function ProductPhoto({
           alt={name}
           fill
           sizes={sizes}
-          className="object-cover"
+          className={cn("object-cover object-center", imgClassName)}
           {...(eager ? { loading: "eager" as const, fetchPriority: "high" as const } : {})}
         />
       ) : (

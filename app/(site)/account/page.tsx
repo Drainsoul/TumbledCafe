@@ -25,9 +25,10 @@ export default function AccountPage() {
 
 async function AccountDetails() {
   const user = await requireUserPage("/account");
+  const staff = isStaff(user.role);
   const workArea = isManagement(user.role)
     ? { href: "/admin", label: "Go to Admin" }
-    : isStaff(user.role)
+    : staff
       ? { href: "/staff", label: "Go to Staff area" }
       : null;
   return (
@@ -39,15 +40,21 @@ async function AccountDetails() {
         </div>
         <Badge variant="secondary">{ROLE_LABELS[user.role]}</Badge>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-secondary px-4 py-3 text-secondary-foreground">
-        <div>
-          <p className="text-sm font-bold">Wallet balance</p>
-          <p className="font-heading text-3xl">{formatPeso(user.walletBalanceCents)}</p>
+      {staff ? (
+        <p className="rounded-md border border-border bg-muted px-4 py-3 text-sm text-muted-foreground">
+          Staff accounts are for store operations. Use a customer account to place personal orders.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-secondary px-4 py-3 text-secondary-foreground">
+          <div>
+            <p className="text-sm font-bold">Wallet balance</p>
+            <p className="font-heading text-3xl">{formatPeso(user.walletBalanceCents)}</p>
+          </div>
+          <Link href="/wallet" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline")}>
+            View wallet
+          </Link>
         </div>
-        <Link href="/wallet" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "no-underline")}>
-          View wallet
-        </Link>
-      </div>
+      )}
       {workArea && (
         <Link href={workArea.href} className={cn(buttonVariants({ variant: "secondary" }), "self-start no-underline")}>
           <LayoutDashboard aria-hidden="true" />

@@ -10,9 +10,12 @@ const nextConfig: NextConfig = {
   // PGlite ships WebAssembly; load it from node_modules at runtime instead of bundling it.
   serverExternalPackages: ["@electric-sql/pglite"],
   images: {
-    remotePatterns: r2PublicUrl
-      ? [{ protocol: r2PublicUrl.protocol.replace(":", "") as "https" | "http", hostname: r2PublicUrl.hostname, pathname: "/products/**" }]
-      : [],
+    remotePatterns: [
+      ...(r2PublicUrl
+        ? [{ protocol: r2PublicUrl.protocol.replace(":", "") as "https" | "http", hostname: r2PublicUrl.hostname, pathname: "/products/**" }]
+        : []),
+      { protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" },
+    ],
     localPatterns: [{ pathname: "/api/dev-uploads/**" }],
   },
   turbopack: {

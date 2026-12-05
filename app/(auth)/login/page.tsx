@@ -6,6 +6,7 @@ import { LoginForm } from "./login-form";
 export const metadata: Metadata = { title: "Log in" };
 
 export default function LoginPage() {
+  const demoEnabled = Boolean(process.env.SEED_DEMO_PASSWORD);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -13,7 +14,7 @@ export default function LoginPage() {
         <p className="text-sm text-muted-foreground">Log in to order, track your orders and see your wallet.</p>
       </div>
       <Suspense fallback={<div className="h-[260px]" aria-hidden="true" />}>
-        <LoginForm />
+        <LoginForm demoEnabled={demoEnabled} />
       </Suspense>
       <p className="text-center text-sm text-muted-foreground">
         New to Tumbled Cafe?{" "}

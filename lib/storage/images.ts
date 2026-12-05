@@ -28,9 +28,10 @@ export function newImageKey(ext: ImageExt): string {
   return `products/${crypto.randomUUID()}.${ext}`;
 }
 
-/** Where the browser loads a stored photo from: the R2 public URL, or the dev upload route locally. */
+/** Where the browser loads a stored photo from: an external HTTPS URL, the R2 public URL, or the dev upload route locally. */
 export function imageUrl(key: string | null): string | null {
   if (!key) return null;
+  if (key.startsWith("https://")) return key;
   const base = process.env.NEXT_PUBLIC_R2_PUBLIC_URL?.replace(/\/+$/, "");
   return base ? `${base}/${key}` : `/api/dev-uploads/${key}`;
 }

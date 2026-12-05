@@ -72,7 +72,7 @@ export function ModalDialog({
       aria-describedby={describedBy}
       {...({ closedby: "any" } as Record<string, string>)}
       className={cn(
-        "modal-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg rounded-lg border-0 bg-card p-0 text-card-foreground shadow-drawer",
+        "modal-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-border bg-card p-0 text-card-foreground shadow-drawer [scrollbar-width:thin]",
         className,
       )}
     >

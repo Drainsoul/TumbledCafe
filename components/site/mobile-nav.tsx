@@ -3,37 +3,44 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { Coffee, Receipt, Wallet } from "lucide-react";
+import { Bike, CalendarDays, ChefHat, Coffee, LayoutDashboard, Receipt, Store, Wallet } from "lucide-react";
+import { CUSTOMER_NAV, type NavIconKey, type NavItem } from "@/lib/auth/nav";
 import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: "/", label: "Menu", icon: Coffee },
-  { href: "/orders", label: "Orders", icon: Receipt },
-  { href: "/wallet", label: "Wallet", icon: Wallet },
-];
+const ICONS: Record<NavIconKey, typeof Coffee> = {
+  menu: Coffee,
+  orders: Receipt,
+  wallet: Wallet,
+  pos: Store,
+  kitchen: ChefHat,
+  rider: Bike,
+  staff: CalendarDays,
+  admin: LayoutDashboard,
+};
 
-/** Phone-width navigation: the header links move to a bar at the bottom of the screen. */
-/** Renders the links at once with no active state; the active one streams in (usePathname needs <Suspense>). */
-export function MobileNav() {
+/** Phone-width navigation: shows role-appropriate links at the bottom of the screen. */
+export function MobileNavBar({ links = CUSTOMER_NAV }: { links?: readonly NavItem[] }) {
   return (
-    <Suspense fallback={<MobileNavView pathname={null} />}>
-      <MobileNavLive />
+    <Suspense fallback={<MobileNavView pathname={null} links={links} />}>
+      <MobileNavLive links={links} />
     </Suspense>
   );
 }
 
-function MobileNavLive() {
-  return <MobileNavView pathname={usePathname()} />;
+function MobileNavLive({ links }: { links: readonly NavItem[] }) {
+  return <MobileNavView pathname={usePathname()} links={links} />;
 }
 
-function MobileNavView({ pathname }: { pathname: string | null }) {
+function MobileNavView({ pathname, links }: { pathname: string | null; links: readonly NavItem[] }) {
   return (
     <nav
       aria-label="Main"
       className="sticky bottom-0 z-40 flex print:hidden border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {LINKS.map(({ href, label, icon: Icon }) => {
-        const active = pathname != null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+      {links.map(({ href, label, icon }) => {
+        const Icon = ICONS[icon];
+        const exactOnly = href === "/" || href === "/staff";
+        const active = pathname != null && (exactOnly ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
         return (
           <Link
             key={href}

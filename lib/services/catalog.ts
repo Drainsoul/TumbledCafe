@@ -1,15 +1,18 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, DbTx } from "@/lib/db";
 import {
   categories,
   inventoryItems,
   optionGroups,
   options,
+  orderItems,
+  orders,
   productIngredients,
   products,
   type Category,
 } from "@/lib/db/schema";
 import type { MenuOptionGroup } from "@/lib/catalog/pricing";
+import { SAMPLE_PRODUCT_PHOTOS } from "@/lib/catalog/sample-menu";
 import { slugify, uniqueSlug } from "@/lib/catalog/slug";
 import { isInStock, productStock, type ProductStock } from "@/lib/inventory/stock";
 import { centsToPesoInput } from "@/lib/money";
@@ -25,6 +28,7 @@ export type MenuProduct = {
   priceCents: number;
   imageKey: string | null;
   isAvailable: boolean;
+  isPopular: boolean;
   optionGroups: MenuOptionGroup[];
 };
 
@@ -332,7 +336,7 @@ export async function listProductsAdmin(db: Db): Promise<{ category: Category; p
       id: p.id,
       name: p.name,
       priceCents: p.priceCents,
-      imageKey: p.imageKey,
+      imageKey: p.imageKey ?? SAMPLE_PRODUCT_PHOTOS.get(p.slug) ?? null,
       isAvailable: p.isAvailable,
       stock: stockByProduct.get(p.id) ?? productStock([]),
     });
@@ -341,12 +345,41 @@ export async function listProductsAdmin(db: Db): Promise<{ category: Category; p
   return [...groups.values()];
 }
 
-/** The customer menu: active categories with their non-archived products (sold-out ones flagged). */
+const FALLBACK_POPULAR_SLUGS = new Set([
+  "spanish-latte",
+  "sea-salt-caramel-latte",
+  "matcha-latte",
+  "ham-cheese-croissant",
+  "tapa-rice-bowl",
+]);
+
+/** Returns product IDs that are top-selling (paid, non-cancelled orders), or null if not enough sales yet. */
+async function loadPopularProductIds(db: Db, ids: string[]): Promise<Set<string> | null> {
+  if (!ids.length) return new Set();
+  const sold = await db
+    .select({
+      productId: orderItems.productId,
+      units: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`,
+    })
+    .from(orderItems)
+    .innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .where(and(inArray(orderItems.productId, ids), eq(orders.paymentStatus, "paid"), ne(orders.status, "cancelled")))
+    .groupBy(orderItems.productId)
+    .orderBy(desc(sql`sum(${orderItems.quantity})`))
+    .limit(5);
+  const top = sold.filter((r) => r.productId && r.units >= 3).map((r) => r.productId!);
+  return top.length >= 3 ? new Set(top) : null;
+}
+
+/** The customer menu: active categories with their non-archived products (sold-out and popular flagged). */
 export async function listMenu(db: Db): Promise<MenuCategory[]> {
   const rows = await liveProducts(db);
   const ids = rows.map((r) => r.products.id);
-  const groupsByProduct = await loadOptionGroups(db, ids);
-  const stockByProduct = await loadStock(db, ids);
+  const [groupsByProduct, stockByProduct, popularIds] = await Promise.all([
+    loadOptionGroups(db, ids),
+    loadStock(db, ids),
+    loadPopularProductIds(db, ids),
+  ]);
   const menu = new Map<string, MenuCategory>();
   for (const { products: p, categories: c } of rows) {
     const entry = menu.get(c.id) ?? { id: c.id, name: c.name, slug: c.slug, products: [] };
@@ -356,8 +389,9 @@ export async function listMenu(db: Db): Promise<MenuCategory[]> {
       name: p.name,
       description: p.description,
       priceCents: p.priceCents,
-      imageKey: p.imageKey,
+      imageKey: p.imageKey ?? SAMPLE_PRODUCT_PHOTOS.get(p.slug) ?? null,
       isAvailable: p.isAvailable && isInStock(stockByProduct.get(p.id) ?? productStock([])),
+      isPopular: popularIds ? popularIds.has(p.id) : FALLBACK_POPULAR_SLUGS.has(p.slug),
       optionGroups: groupsByProduct.get(p.id) ?? [],
     });
     menu.set(c.id, entry);

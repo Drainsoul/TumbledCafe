@@ -3,6 +3,7 @@
 import { AuthError } from "next-auth";
 import { z } from "zod";
 import { signIn, signOut } from "@/auth";
+import { DEMO_ACCOUNTS } from "@/lib/auth/demo-accounts";
 import { safeCallbackPath } from "@/lib/auth/roles";
 import { getDb } from "@/lib/db";
 import { ServiceError } from "@/lib/services/errors";
@@ -67,6 +68,38 @@ export async function loginAction(prev: AuthFormState, formData: FormData): Prom
   } catch (error) {
     if (error instanceof AuthError) {
       return { message: "That email and password don't match an account. Check them and try again.", values, attempt };
+    }
+    throw error;
+  }
+  return { attempt };
+}
+
+export async function demoLoginAction(prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const attempt = prev.attempt + 1;
+  const demoPassword = process.env.SEED_DEMO_PASSWORD;
+  if (!demoPassword) {
+    return { message: "Test accounts are not enabled in this environment.", attempt };
+  }
+  const email = text(formData.get("demoEmail")).trim().toLowerCase();
+  const account = DEMO_ACCOUNTS.find((a) => a.email === email);
+  if (!account) {
+    return { message: "Unknown test account.", attempt };
+  }
+  const rawCallback = formData.get("callbackUrl");
+  const redirectTo =
+    typeof rawCallback === "string" && rawCallback && rawCallback !== "/"
+      ? safeCallbackPath(rawCallback)
+      : account.defaultRedirect;
+
+  try {
+    await signIn("credentials", {
+      email: account.email,
+      password: demoPassword,
+      redirectTo,
+    });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return { message: `Could not sign in as ${account.label}. Run db:seed first.`, attempt };
     }
     throw error;
   }

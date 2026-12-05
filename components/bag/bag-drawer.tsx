@@ -129,7 +129,7 @@ export function BagDrawer() {
                       {line.optionSummary && <p className="text-sm text-muted-foreground">{line.optionSummary}</p>}
                       <p className="text-sm text-muted-foreground">{formatPesoShort(line.unitPriceCents)} each</p>
                     </div>
-                    <div role="group" aria-label={`Quantity of ${line.name}`} className="flex items-center rounded-full border border-input">
+                    <div role="group" aria-label={`Quantity of ${line.name}`} className="flex items-center rounded-md border border-input">
                       <Button
                         type="button"
                         variant="ghost"

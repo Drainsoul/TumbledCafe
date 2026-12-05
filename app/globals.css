@@ -7,8 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-dm-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading-face), ui-serif, Georgia, serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -41,40 +41,40 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  --shadow-card: 0 2px 8px rgb(59 36 22 / 0.08);
-  --shadow-drawer: -12px 0 40px rgb(0 0 0 / 0.18);
-  --shadow-float: 0 10px 24px rgb(59 36 22 / 0.28);
+  --shadow-card: 0 1px 2px rgb(25 22 20 / 0.05);
+  --shadow-drawer: 0 24px 48px -12px rgb(25 22 20 / 0.18);
+  --shadow-float: 0 8px 20px -4px rgb(25 22 20 / 0.12);
 }
 
 :root {
-  --background: #fbf5ec;
-  --foreground: #3b2416;
+  --background: #fcfbf9;
+  --foreground: #191614;
   --card: #ffffff;
-  --card-foreground: #3b2416;
+  --card-foreground: #191614;
   --popover: #ffffff;
-  --popover-foreground: #3b2416;
-  --primary: #7c3f1d;
+  --popover-foreground: #191614;
+  --primary: #b84326;
   --primary-foreground: #ffffff;
-  --secondary: #f3e1cc;
-  --secondary-foreground: #4a2410;
-  --muted: #f5ede2;
-  --muted-foreground: #6e5643;
-  --accent: #f3e1cc;
-  --accent-foreground: #4a2410;
-  --brand-accent: #a8492a;
-  --hero: #3b2416;
-  --hero-foreground: #fbf5ec;
-  --destructive: #8a2e12;
-  --destructive-soft: #fbe4dc;
-  --success: #1f5d2b;
-  --success-soft: #e3f1e3;
-  --warning: #7a4a00;
-  --warning-soft: #fcebc4;
-  --border: #ede1d1;
-  --input: #dfcdb6;
-  --ring: #7c3f1d;
-  --overlay: rgb(59 36 22 / 0.5);
-  --radius: 0.875rem;
+  --secondary: #f7ece8;
+  --secondary-foreground: #8c2f17;
+  --muted: #f4f1ec;
+  --muted-foreground: #635b54;
+  --accent: #f7ece8;
+  --accent-foreground: #8c2f17;
+  --brand-accent: #b84326;
+  --hero: #191614;
+  --hero-foreground: #fcfbf9;
+  --destructive: #b91c1c;
+  --destructive-soft: #fef2f2;
+  --success: #166534;
+  --success-soft: #dcfce7;
+  --warning: #92400e;
+  --warning-soft: #fef3c7;
+  --border: #e7e2da;
+  --input: #d6cfc5;
+  --ring: #b84326;
+  --overlay: rgb(25 22 20 / 0.45);
+  --radius: 0.5rem;
 }
 
 @layer base {
@@ -127,6 +127,7 @@
     overflow: hidden;
     overscroll-behavior: contain;
     background-color: var(--overlay);
+    backdrop-filter: blur(2px);
   }
   .visually-hidden:where(:not(:focus-within, :active)) {
     position: absolute !important;

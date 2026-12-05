@@ -5,7 +5,7 @@ import { recipeSchema } from "./inventory";
 const PRICE_MESSAGE = "Enter a price like 160 or 160.50";
 /** ₱100,000. Prices are stored as 32-bit integers (max about ₱21.4M); this keeps typos far from that limit. */
 export const MAX_PRICE_CENTS = 10_000_000;
-export const IMAGE_KEY_PATTERN = /^products\/[0-9a-f-]{36}\.(jpg|png|webp|avif)$/;
+export const IMAGE_KEY_PATTERN = /^(products\/[0-9a-f-]{36}\.(jpg|png|webp|avif)|https:\/\/images\.unsplash\.com\/photo-[^\s]+)$/;
 
 /** A peso amount typed by a person, converted to centavos. */
 const pesoText = z.string().transform((value, ctx) => {
