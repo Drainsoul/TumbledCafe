@@ -65,9 +65,12 @@ export const walletTransactions = pgTable(
     note: text("note"),
     /** Who made the change: null for system actions such as the sign-up credit. */
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** Idempotency key for owner top-ups: a retried form submit credits once. */
+    clientRequestId: uuid("client_request_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    uniqueIndex("wallet_tx_client_request_unique").on(t.clientRequestId).where(sql`${t.clientRequestId} IS NOT NULL`),
     index("wallet_tx_user_created_idx").on(t.userId, t.createdAt),
     index("wallet_tx_order_idx").on(t.orderId),
     check("wallet_tx_amount_nonzero", sql`${t.amountCents} <> 0`),
@@ -290,6 +293,9 @@ export const storeSettings = pgTable(
     check("store_settings_single_row", sql`${t.id} = 1`),
     check("store_settings_slot_positive", sql`${t.slotMinutes} > 0`),
     check("store_settings_fee_nonnegative", sql`${t.deliveryFeeCents} >= 0`),
+    check("store_settings_prep_nonnegative", sql`${t.prepLeadMinutes} >= 0`),
+    check("store_settings_days_ahead_range", sql`${t.daysAhead} BETWEEN 1 AND 7`),
+    check("store_settings_max_per_slot_positive", sql`${t.maxOrdersPerSlot} >= 1`),
   ],
 );
 
@@ -418,7 +424,7 @@ export type Fulfillment = (typeof fulfillment.enumValues)[number];
 // ---------------------------------------------------------------------------------------------
 // Operations (M5): notifications and in-store wallet pay codes
 
-export const NOTIFICATION_KINDS = ["status", "paid", "cancelled"] as const;
+export const NOTIFICATION_KINDS = ["status", "paid", "cancelled", "wallet"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const notifications = pgTable(
@@ -438,7 +444,7 @@ export const notifications = pgTable(
   (t) => [
     index("notifications_user_created_idx").on(t.userId, t.createdAt),
     index("notifications_unread_idx").on(t.userId).where(sql`${t.readAt} IS NULL`),
-    check("notifications_kind_valid", sql`${t.kind} IN ('status', 'paid', 'cancelled')`),
+    check("notifications_kind_valid", sql`${t.kind} IN ('status', 'paid', 'cancelled', 'wallet')`),
   ],
 );
 

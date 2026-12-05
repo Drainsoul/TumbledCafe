@@ -1,12 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import type { NotificationKind } from "@/lib/db/schema";
 
 /** A notification as the summary endpoint returns it (dates as ISO strings). */
 export type NotificationItem = {
   id: string;
   orderCode: string | null;
-  kind: "status" | "paid" | "cancelled";
+  kind: NotificationKind;
   title: string;
   body: string;
   readAt: string | null;
