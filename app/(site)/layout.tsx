@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { BagDrawer } from "@/components/bag/bag-drawer";
 import { SignedInNotifications } from "@/components/notifications/signed-in-notifications";
@@ -22,7 +23,13 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
         {children}
       </main>
       <footer className="print:hidden border-t border-border px-4 py-8 text-center text-sm text-muted-foreground md:px-8">
-        Tumbled Cafe is a demo store (test credit only; no real payments). Stand-in photography via Unsplash.
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <span>Tumbled Cafe is a non-commercial demo (test credit only; resets daily at 4:00 AM PH).</span>
+          <Link href="/terms" className="font-semibold text-foreground underline underline-offset-4 hover:text-primary">
+            Terms &amp; Privacy
+          </Link>
+          <span>Stand-in photos via Unsplash.</span>
+        </div>
       </footer>
       <Suspense fallback={<MobileNavBar />}>
         <RoleMobileNav />
