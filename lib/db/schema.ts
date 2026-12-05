@@ -484,3 +484,29 @@ export const payCodeFailures = pgTable(
 
 export type Notification = typeof notifications.$inferSelect;
 export type WalletPayCode = typeof walletPayCodes.$inferSelect;
+
+// ---------------------------------------------------------------------------------------------
+// Shifts (M7b): a schedule only. Shifts never change what anyone can do in the app.
+
+export const staffShifts = pgTable(
+  "staff_shifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("staff_shifts_user_start_idx").on(t.userId, t.startsAt),
+    index("staff_shifts_start_idx").on(t.startsAt),
+    check("staff_shifts_ends_after_start", sql`${t.endsAt} > ${t.startsAt}`),
+    check("staff_shifts_max_16h", sql`${t.endsAt} - ${t.startsAt} <= interval '16 hours'`),
+  ],
+);
+
+export type StaffShift = typeof staffShifts.$inferSelect;
