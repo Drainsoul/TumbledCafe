@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ChefHat, LayoutDashboard, Store, UserRound } from "lucide-react";
+import { Bike, ChefHat, LayoutDashboard, Store, UserRound } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/guards";
-import { CASH_ROLES, KITCHEN_ROLES, hasRole, isManagement, isStaff } from "@/lib/auth/roles";
+import { CASH_ROLES, KITCHEN_ROLES, RIDER_ROLES, hasRole, isManagement, isStaff } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 
 /** Reads the session, so it must render inside <Suspense> (Cache Components). */
@@ -26,6 +26,7 @@ export async function UserMenu() {
   const shortcuts = [
     hasRole(user.role, KITCHEN_ROLES) && { href: "/staff/kitchen", label: "Kitchen", icon: ChefHat },
     hasRole(user.role, CASH_ROLES) && { href: "/staff/pos", label: "POS", icon: Store },
+    hasRole(user.role, RIDER_ROLES) && { href: "/staff/rider", label: "Deliveries", icon: Bike },
   ].filter((s): s is { href: string; label: string; icon: typeof ChefHat } => Boolean(s));
 
   return (

@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Bike, ChefHat, Store } from "lucide-react";
 import { CardSkeleton, PageShell } from "@/components/site/page-shell";
 import { requireRolePage } from "@/lib/auth/guards";
-import { CASH_ROLES, KITCHEN_ROLES, STAFF_ROLES, hasRole, type Role } from "@/lib/auth/roles";
+import { CASH_ROLES, KITCHEN_ROLES, RIDER_ROLES, STAFF_ROLES, hasRole, type Role } from "@/lib/auth/roles";
 
 export const metadata: Metadata = { title: "Staff" };
 
 const AREAS: { title: string; body: string; roles: readonly Role[]; icon: typeof Store; href?: string; arrives?: string }[] = [
   { title: "Kitchen queue", body: "New, preparing and ready orders, live.", roles: KITCHEN_ROLES, icon: ChefHat, href: "/staff/kitchen" },
   { title: "POS", body: "Take walk-in orders and collect cash.", roles: CASH_ROLES, icon: Store, href: "/staff/pos" },
-  { title: "Deliveries", body: "Claim ready delivery orders and mark them delivered.", roles: ["rider", "manager", "owner"], icon: Bike, arrives: "M6" },
+  { title: "Deliveries", body: "Claim ready delivery orders and mark them delivered.", roles: RIDER_ROLES, icon: Bike, href: "/staff/rider" },
 ];
 
 export default function StaffPage() {
